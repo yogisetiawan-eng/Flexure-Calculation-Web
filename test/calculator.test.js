@@ -29,6 +29,9 @@ const tangentialI = tangentialInput.b * tangentialInput.t ** 3 / 12;
 closeTo(tangential.radialStiffness, 22.5 * tangentialInput.E * tangentialI / tangentialInput.L ** 3);
 closeTo(tangential.maxTravel, 0.42 * tangentialInput.yieldStrength * tangentialInput.L ** 2 / (tangentialInput.E * tangentialInput.t));
 closeTo(tangential.yawStiffness, tangential.radialStiffness * tangentialInput.radius ** 2);
+closeTo(tangential.angle, tangentialInput.travel / tangentialInput.radius);
+closeTo(tangential.torque, tangential.yawStiffness * tangential.angle);
+closeTo(tangential.torque, tangential.force * tangentialInput.radius);
 
 const zeroInput = { E: 200e9, Lp: 60e-3, bp: 10e-3, tp: 1e-3, Ln: 45e-3, bn: 10e-3, tn: 0.610e-3, buckleDistance: 1.5e-3, travel: 1e-3 };
 const zero = model.zeroStiffness(zeroInput);
@@ -50,4 +53,20 @@ closeTo(exactlyBalanced.balanceError, 0);
 closeTo(exactlyBalanced.residualTorque, 0);
 
 assert.throws(() => model.calculate("unknown", {}), /Unknown mechanism/);
+
+const operatingCases = [
+  ["parallel", leaf, "travel", parallel.maxTravel],
+  ["crossPivot", pivotInput, "angle", pivot.maxAngle],
+  ["tangential", tangentialInput, "travel", tangential.maxTravel],
+  ["zeroStiffness", zeroInput, "travel", zero.halfRange],
+  ["staticBalance", balanceInput, "angle", Math.PI],
+];
+for (const [type, input, key, limit] of operatingCases) {
+  closeTo(model.operatingPoint(type, input, 1)[key], limit);
+  closeTo(model.operatingPoint(type, input, -1)[key], -limit);
+  closeTo(model.operatingPoint(type, input, 0)[key], 0);
+}
+closeTo(model.operatingPoint("parallel", leaf, 2).travel, parallel.maxTravel);
+assert.throws(() => model.operatingPoint("parallel", leaf, Number.NaN), /finite/);
+assert.throws(() => model.operatingPoint("unknown", {}, 0), /Unknown mechanism/);
 console.log("All five mechanism equation checks passed.");

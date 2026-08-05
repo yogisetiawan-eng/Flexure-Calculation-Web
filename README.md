@@ -10,7 +10,7 @@ A responsive, dependency-free engineering calculator for early-stage sizing and 
 - Zero-stiffness linear guidance
 - Static balancing mechanism
 
-Each mode provides mechanism-specific inputs, live results, limit feedback, formulas, an annotated schematic, and a controllable motion preview.
+Each mode provides mechanism-specific inputs, live results, limit feedback, formulas, and an annotated schematic. The schematic slider is the operating-point input: force, moment, torque, stress, parasitic motion, and energy update with the illustrated signed displacement or angle. Motion playback drives the same calculations continuously.
 
 ## Material library
 

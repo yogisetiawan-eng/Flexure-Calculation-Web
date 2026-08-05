@@ -54,12 +54,16 @@
     const individualAxial = E * t * b ** 3 / ((2 * L) ** 3 + 4 * b ** 2 * L * (1 + poisson));
     const axialStiffness = 3 * individualAxial;
     const maxTravel = 0.42 * yieldStrength * L ** 2 / (E * t);
+    const angle = travel / radius;
+    const yawStiffness = radialStiffness * radius ** 2;
     return {
       force: radialStiffness * travel,
+      torque: yawStiffness * angle,
+      angle,
       radialStiffness,
       axialStiffness,
       tiltStiffness: axialStiffness * radius ** 2,
-      yawStiffness: radialStiffness * radius ** 2,
+      yawStiffness,
       maxTravel,
       stress: yieldStrength * Math.abs(travel) / maxTravel,
       utilization: Math.abs(travel) / maxTravel,
@@ -124,5 +128,24 @@
     return calculators[type](values);
   }
 
-  return { calculate, parallel, crossPivot, tangential, zeroStiffness, staticBalance };
+  function operatingPoint(type, values, position) {
+    const normalized = Math.max(-1, Math.min(1, Number(position)));
+    if (!Number.isFinite(normalized)) throw new Error("Motion position must be a finite number");
+    switch (type) {
+      case "parallel":
+        return { travel: normalized * values.L ** 2 * values.yieldStrength / (3 * values.E * values.t) };
+      case "crossPivot":
+        return { angle: normalized * 2 * values.yieldStrength * values.L / (values.E * values.t) };
+      case "tangential":
+        return { travel: normalized * 0.42 * values.yieldStrength * values.L ** 2 / (values.E * values.t) };
+      case "zeroStiffness":
+        return { travel: normalized * zeroStiffness({ ...values, travel: 0 }).halfRange };
+      case "staticBalance":
+        return { angle: normalized * Math.PI };
+      default:
+        throw new Error(`Unknown mechanism type: ${type}`);
+    }
+  }
+
+  return { calculate, operatingPoint, parallel, crossPivot, tangential, zeroStiffness, staticBalance };
 }));
