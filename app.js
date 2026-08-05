@@ -44,16 +44,82 @@ let currentType = "parallel";
 let animationFrame = 0;
 let animationStart = 0;
 let editingMaterialId = null;
+let workspaceDialogMode = "configuration";
 const $ = (selector) => document.querySelector(selector);
 const el = {
   picker: $("#type-picker"), materialFields: $("#material-fields"), preset: $("#material-preset"), materialSpec: $("#material-spec-preview"), E: $("#youngs-modulus"), yield: $("#yield-strength"), tensile: $("#tensile-strength"), poisson: $("#poisson"), density: $("#density"),
   inputs: $("#dynamic-inputs"), error: $("#input-error"), status: $("#status-badge"), metrics: $("#metrics-grid"), primaryLabel: $("#primary-label"), primary: $("#primary-value"), primaryNote: $("#primary-note"), fill: $("#limit-fill"), warning: $("#warning-card"),
   layer: $("#schematic-layer"), slider: $("#motion-slider"), motionLabel: $("#motion-label"), motionOutput: $("#motion-output"), play: $("#play-motion"), reset: $("#reset-button"), inputHeading: $("#input-heading"), resultHeading: $("#result-heading"), methodCopy: $("#method-copy"), reference: $("#reference-link"), formulas: $("#formula-list"),
   dialog: $("#material-dialog"), materialForm: $("#material-form"), newMaterial: $("#new-material"), deleteMaterial: $("#delete-material"),
+  workspaceFolder: $("#workspace-folder"), newWorkspaceFolder: $("#new-workspace-folder"), deleteWorkspaceFolder: $("#delete-workspace-folder"), savedConfiguration: $("#saved-configuration"), saveConfiguration: $("#save-configuration"), loadConfiguration: $("#load-configuration"), deleteConfiguration: $("#delete-configuration"), workspaceNote: $("#workspace-note"),
+  workspaceDialog: $("#workspace-dialog"), workspaceForm: $("#workspace-form"), workspaceDialogTitle: $("#workspace-dialog-title"), workspaceNameLabel: $("#workspace-name-label"), workspaceName: $("#workspace-name"), workspaceSubmit: $("#workspace-submit"),
 };
 
 function loadCustomMaterials() { try { return JSON.parse(localStorage.getItem("flexure-materials-v1")) || {}; } catch { return {}; } }
 function saveCustomMaterials(materials) { localStorage.setItem("flexure-materials-v1", JSON.stringify(materials)); }
+const WORKSPACE_KEY = "flexure-workspace-v1";
+const DEFAULT_FOLDER = { id: "default", name: "My designs" };
+function emptyWorkspace() { return { version: 1, activeFolderId: DEFAULT_FOLDER.id, folders: [{ ...DEFAULT_FOLDER }], configurations: [] }; }
+function loadWorkspace() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKSPACE_KEY));
+    if (!saved || !Array.isArray(saved.folders) || !Array.isArray(saved.configurations)) return emptyWorkspace();
+    const folders = saved.folders.filter((folder) => folder && typeof folder.id === "string" && /^[a-zA-Z0-9_-]+$/.test(folder.id) && typeof folder.name === "string" && folder.name.trim());
+    if (!folders.some((folder) => folder.id === DEFAULT_FOLDER.id)) folders.unshift({ ...DEFAULT_FOLDER });
+    const folderIds = new Set(folders.map((folder) => folder.id));
+    const configurations = saved.configurations.filter((config) => config && typeof config.id === "string" && /^[a-zA-Z0-9_-]+$/.test(config.id) && typeof config.name === "string" && TYPES[config.type]).map((config) => ({ ...config, folderId: folderIds.has(config.folderId) ? config.folderId : DEFAULT_FOLDER.id, updatedAt: typeof config.updatedAt === "string" ? config.updatedAt : "" }));
+    return { version: 1, folders, configurations, activeFolderId: folderIds.has(saved.activeFolderId) ? saved.activeFolderId : DEFAULT_FOLDER.id };
+  } catch { return emptyWorkspace(); }
+}
+function saveWorkspace(workspace) { localStorage.setItem(WORKSPACE_KEY, JSON.stringify(workspace)); }
+function refreshWorkspaceOptions(selectedConfigurationId = "") {
+  const workspace = loadWorkspace();
+  el.workspaceFolder.innerHTML = workspace.folders.map((folder) => `<option value="${folder.id}">${escapeHtml(folder.name)}</option>`).join("");
+  el.workspaceFolder.value = workspace.activeFolderId;
+  const visible = workspace.configurations.filter((config) => config.folderId === workspace.activeFolderId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  el.savedConfiguration.innerHTML = visible.length ? visible.map((config) => `<option value="${config.id}">${escapeHtml(config.name)} · ${escapeHtml(TYPES[config.type].name)}</option>`).join("") : '<option value="">No saved configurations</option>';
+  if (visible.some((config) => config.id === selectedConfigurationId)) el.savedConfiguration.value = selectedConfigurationId;
+  const hasSelection = Boolean(el.savedConfiguration.value);
+  el.loadConfiguration.disabled = !hasSelection;
+  el.deleteConfiguration.disabled = !hasSelection;
+  el.deleteWorkspaceFolder.hidden = workspace.activeFolderId === DEFAULT_FOLDER.id;
+  el.workspaceNote.textContent = visible.length ? `${visible.length} saved ${visible.length === 1 ? "configuration" : "configurations"} in this folder.` : "Configurations are saved in this browser on this device.";
+}
+function captureConfiguration(name) {
+  const type = TYPES[currentType];
+  return {
+    id: `config-${Date.now()}`,
+    folderId: el.workspaceFolder.value,
+    name,
+    type: currentType,
+    fields: Object.fromEntries(type.fields.map((item) => [item.id, $(`#field-${item.id}`).value])),
+    slider: Number(el.slider.value),
+    material: type.noMaterial ? null : { presetId: el.preset.value, E: el.E.value, yield: el.yield.value, tensile: el.tensile.value, poisson: el.poisson.value, density: el.density.value },
+    updatedAt: new Date().toISOString(),
+  };
+}
+function restoreConfiguration(config) {
+  if (!config || !TYPES[config.type]) return;
+  stopAnimation();
+  currentType = config.type;
+  renderTypePicker();
+  buildInputs();
+  TYPES[currentType].fields.forEach((item) => { if (config.fields && config.fields[item.id] != null) $(`#field-${item.id}`).value = config.fields[item.id]; });
+  el.slider.value = Math.max(-100, Math.min(100, Number(config.slider) || 0));
+  if (config.material) {
+    const materials = allMaterials();
+    el.preset.value = materials[config.material.presetId] ? config.material.presetId : "stainless";
+    el.E.value = config.material.E;
+    el.yield.value = config.material.yield;
+    el.tensile.value = config.material.tensile ?? "";
+    el.poisson.value = config.material.poisson;
+    el.density.value = config.material.density;
+    const selectedMaterial = materials[config.material.presetId];
+    el.materialSpec.textContent = selectedMaterial?.spec || "Saved material snapshot.";
+    el.deleteMaterial.hidden = !selectedMaterial || !config.material.presetId.startsWith("user-");
+  }
+  render();
+}
 function allMaterials() { return { ...BUILTIN_MATERIALS, ...loadCustomMaterials() }; }
 function refreshMaterialOptions(selected = el.preset.value || "stainless") {
   const custom = loadCustomMaterials();
@@ -118,7 +184,7 @@ function viewModel(result, values) {
 
 function render() {
   let values, result;
-  try { values = readValues(); if (!isValid(values)) throw new Error(); result = window.FlexureModel.calculate(currentType, values); if (!Object.values(result).filter((value) => typeof value === "number").every(Number.isFinite)) throw new Error(); } catch { el.error.hidden = false; el.primary.textContent = "—"; el.metrics.innerHTML = ""; return; }
+  try { values = readValues(); if (!isValid(values)) throw new Error(); result = window.FlexureModel.calculate(currentType, values); if (!Object.values(result).filter((value) => typeof value === "number").every(Number.isFinite)) throw new Error(); } catch { el.error.hidden = false; el.error.textContent = "Enter valid values in every field."; el.primary.textContent = "—"; el.metrics.innerHTML = ""; return; }
   el.error.hidden = true;
   const view = viewModel(result, values); const safe = view.safe ?? view.utilization <= 1;
   el.primaryLabel.textContent = view.label; el.primary.textContent = view.primary; el.primaryNote.textContent = view.note;
@@ -202,6 +268,82 @@ el.materialForm.addEventListener("submit", (event) => {
   const id = editingMaterialId || `user-${Date.now()}`; const materials = loadCustomMaterials(); materials[id] = material; saveCustomMaterials(materials); refreshMaterialOptions(id); editingMaterialId = null; el.materialForm.reset(); el.dialog.close();
 });
 el.deleteMaterial.addEventListener("click", () => { const id = el.preset.value; if (!id.startsWith("user-")) return; const materials = loadCustomMaterials(); delete materials[id]; saveCustomMaterials(materials); refreshMaterialOptions("stainless"); });
+
+function openWorkspaceDialog(mode) {
+  workspaceDialogMode = mode;
+  const isFolder = mode === "folder";
+  el.workspaceName.setCustomValidity("");
+  el.workspaceDialogTitle.textContent = isFolder ? "Create custom folder" : "Save configuration";
+  el.workspaceNameLabel.textContent = isFolder ? "Folder name" : "Configuration name";
+  el.workspaceName.placeholder = isFolder ? "e.g. Customer projects" : `e.g. ${TYPES[currentType].name} — prototype A`;
+  el.workspaceSubmit.textContent = isFolder ? "Create folder" : "Save configuration";
+  el.workspaceForm.reset();
+  el.workspaceDialog.showModal();
+  el.workspaceName.focus();
+}
+function closeWorkspaceDialog() {
+  el.workspaceForm.reset();
+  if (el.workspaceDialog.open) el.workspaceDialog.close("cancel");
+}
+el.newWorkspaceFolder.addEventListener("click", () => openWorkspaceDialog("folder"));
+el.saveConfiguration.addEventListener("click", () => {
+  try { const values = readValues(); if (!isValid(values)) throw new Error(); }
+  catch { el.error.hidden = false; el.error.textContent = "Enter valid values before saving this configuration."; return; }
+  openWorkspaceDialog("configuration");
+});
+el.workspaceFolder.addEventListener("change", () => {
+  const workspace = loadWorkspace();
+  workspace.activeFolderId = el.workspaceFolder.value;
+  saveWorkspace(workspace);
+  refreshWorkspaceOptions();
+});
+el.loadConfiguration.addEventListener("click", () => {
+  const workspace = loadWorkspace();
+  restoreConfiguration(workspace.configurations.find((config) => config.id === el.savedConfiguration.value));
+});
+el.deleteConfiguration.addEventListener("click", () => {
+  const id = el.savedConfiguration.value;
+  if (!id || !window.confirm("Delete this saved configuration?")) return;
+  const workspace = loadWorkspace();
+  workspace.configurations = workspace.configurations.filter((config) => config.id !== id);
+  saveWorkspace(workspace);
+  refreshWorkspaceOptions();
+});
+el.deleteWorkspaceFolder.addEventListener("click", () => {
+  const folderId = el.workspaceFolder.value;
+  if (folderId === DEFAULT_FOLDER.id || !window.confirm("Remove this folder? Its saved configurations will move to My designs.")) return;
+  const workspace = loadWorkspace();
+  workspace.configurations = workspace.configurations.map((config) => config.folderId === folderId ? { ...config, folderId: DEFAULT_FOLDER.id } : config);
+  workspace.folders = workspace.folders.filter((folder) => folder.id !== folderId);
+  workspace.activeFolderId = DEFAULT_FOLDER.id;
+  saveWorkspace(workspace);
+  refreshWorkspaceOptions();
+});
+el.workspaceForm.addEventListener("click", (event) => { if (event.target.closest("[data-workspace-cancel]")) closeWorkspaceDialog(); });
+el.workspaceDialog.addEventListener("cancel", (event) => { event.preventDefault(); closeWorkspaceDialog(); });
+el.workspaceForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = el.workspaceName.value.trim();
+  if (!name) { el.workspaceForm.reportValidity(); return; }
+  const workspace = loadWorkspace();
+  if (workspaceDialogMode === "folder") {
+    const duplicate = workspace.folders.some((folder) => folder.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    el.workspaceName.setCustomValidity(duplicate ? "A folder with this name already exists." : "");
+    if (duplicate) { el.workspaceForm.reportValidity(); return; }
+    const folder = { id: `folder-${Date.now()}`, name };
+    workspace.folders.push(folder);
+    workspace.activeFolderId = folder.id;
+    saveWorkspace(workspace);
+    refreshWorkspaceOptions();
+  } else {
+    const config = captureConfiguration(name);
+    workspace.configurations.push(config);
+    saveWorkspace(workspace);
+    refreshWorkspaceOptions(config.id);
+  }
+  el.workspaceName.setCustomValidity("");
+  closeWorkspaceDialog();
+});
 window.addEventListener("resize", render);
 
-refreshMaterialOptions(); renderTypePicker(); buildInputs(); render();
+refreshMaterialOptions(); refreshWorkspaceOptions(); renderTypePicker(); buildInputs(); render();

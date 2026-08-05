@@ -6,6 +6,7 @@
   <meta name="description" content="Interactive flexure and precision mechanism calculator based on JPE Precision Point equations.">
   <title>Flexure Design Studio</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="workspace.css">
   <script src="calculator-core.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -31,6 +32,22 @@
           <div><p class="step">01</p><h2 id="input-heading">Configure</h2></div>
           <button id="reset-button" class="text-button" type="button">Reset</button>
         </div>
+
+        <fieldset id="workspace-fields">
+          <legend>Workspace</legend>
+          <label class="field field-wide"><span>Custom folder</span><select id="workspace-folder"></select></label>
+          <div class="workspace-actions field-wide">
+            <button id="new-workspace-folder" class="secondary-button" type="button">+ New folder</button>
+            <button id="delete-workspace-folder" class="text-button danger-text" type="button">Remove folder</button>
+          </div>
+          <label class="field field-wide"><span>Saved configuration</span><select id="saved-configuration"></select></label>
+          <div class="workspace-actions field-wide">
+            <button id="save-configuration" class="primary-button" type="button">Save current</button>
+            <button id="load-configuration" class="secondary-button" type="button">Load</button>
+            <button id="delete-configuration" class="text-button danger-text" type="button">Delete</button>
+          </div>
+          <p id="workspace-note" class="storage-note field-wide">Configurations are saved in this browser on this device.</p>
+        </fieldset>
 
         <fieldset id="material-fields">
           <legend>Material</legend>
@@ -112,6 +129,15 @@
       </div>
       <p class="storage-note">Saved only in this browser on this device. Values remain editable after selection.</p>
       <div class="dialog-actions"><button type="button" data-dialog-cancel class="secondary-button">Cancel</button><button id="save-material" type="submit" class="primary-button">Save material</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="workspace-dialog">
+    <form id="workspace-form" method="dialog">
+      <div class="panel-heading"><div><p class="step">Workspace</p><h2 id="workspace-dialog-title">Save configuration</h2></div><button class="dialog-close" type="button" data-workspace-cancel aria-label="Close">×</button></div>
+      <label class="field"><span id="workspace-name-label">Configuration name</span><input id="workspace-name" class="plain-input" required maxlength="60" autocomplete="off" placeholder="e.g. Parallel guide — prototype A"></label>
+      <p class="storage-note">The mechanism, dimensions, material values, and illustrated operating point will be stored together.</p>
+      <div class="dialog-actions"><button type="button" data-workspace-cancel class="secondary-button">Cancel</button><button id="workspace-submit" type="submit" class="primary-button">Save</button></div>
     </form>
   </dialog>
 

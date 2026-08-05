@@ -1,0 +1,31 @@
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workspace-actions .primary-button,
+.workspace-actions .secondary-button {
+  flex: 1;
+}
+
+.workspace-actions .text-button {
+  flex: 0 0 auto;
+}
+
+#workspace-note {
+  margin: 0;
+}
+
+.workspace-actions button:disabled,
+#saved-configuration:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+@media (max-width: 640px) {
+  .workspace-actions {
+    flex-wrap: wrap;
+  }
+}
