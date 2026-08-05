@@ -21,7 +21,7 @@ const TYPES = {
     formulas: [["Angular stiffness", "Kz = 8(1−3a+3a²)EI/L"], ["Buckle load", "Fb = 8π²EI/L²"], ["Angle limit", "θmax = 2σL/(Et)"]],
   },
   tangential: {
-    name: "3 tangential folded leaves", short: "Radial motion · 120° array", reference: `${JPE}3-parallel-tangential-folded-leaf-springs/`,
+    name: "3 tangential folded leaves", short: "Rotational motion · 120° array", reference: `${JPE}3-parallel-tangential-folded-leaf-springs/`,
     description: "Three identical folded leaves are placed 120° apart. Their angular stiffness variation cancels in the combined radial stiffness; the travel limit is JPE's unidirectional limit.",
     fields: [field("L", "Half folded length", "L", "mm", 35, 1e-3), field("b", "Leaf width", "b", "mm", 8, 1e-3), field("t", "Leaf thickness", "t", "mm", 0.5, 1e-3), field("radius", "Mounting radius", "r", "mm", 30, 1e-3), field("travel", "Requested radial travel", "δ", "mm", 1, 1e-3, { min: 0 })],
     formulas: [["Radial stiffness", "Cradial = 45EI/(2L³)"], ["Axial stiffness", "Caxial = 3Cz1"], ["Stroke limit", "δuni ≤ 0.42σL²/(Et)"]],
@@ -135,22 +135,24 @@ function render() {
 function drawSchematic(v) {
   const p = Number(el.slider.value) / 100;
   const label = (x, y, text) => `<text class="dim-label" x="${x}" y="${y}">${text}</text>`;
-  const rotatePoint = (x, y, degrees, cx = 555, cy = 165) => {
+  const rotatePoint = (x, y, degrees, cx, cy) => {
     const angle = degrees * Math.PI / 180;
     return [cx + (x - cx) * Math.cos(angle) - (y - cy) * Math.sin(angle), cy + (x - cx) * Math.sin(angle) + (y - cy) * Math.cos(angle)];
   };
-  const foldedLeaves = (dx, dy) => [0, 120, 240].map((degrees) => {
-    const angle = degrees * Math.PI / 180;
-    const sx = 360 + dx + 55 * Math.cos(angle); const sy = 165 + dy + 55 * Math.sin(angle);
-    const ex = 360 + 128 * Math.cos(angle); const ey = 165 + 128 * Math.sin(angle);
-    const normalX = -Math.sin(angle) * 16; const normalY = Math.cos(angle) * 16;
+  const foldedLeaves = (rotation) => [0, 120, 240].map((degrees) => {
+    const fixedAngle = degrees * Math.PI / 180;
+    const movingAngle = (degrees + rotation) * Math.PI / 180;
+    const sx = 360 + 55 * Math.cos(movingAngle); const sy = 165 + 55 * Math.sin(movingAngle);
+    const ex = 360 + 128 * Math.cos(fixedAngle); const ey = 165 + 128 * Math.sin(fixedAngle);
+    const length = Math.hypot(ex - sx, ey - sy);
+    const normalX = -(ey - sy) / length * 16; const normalY = (ex - sx) / length * 16;
     const mx = (sx + ex) / 2; const my = (sy + ey) / 2;
     return `<path class="leaf-thin" d="M${sx} ${sy} L${mx + normalX} ${my + normalY} L${mx - normalX} ${my - normalY} L${ex} ${ey}"/>`;
   }).join("");
   const drawings = {
-    parallel: () => { const dx = p * 70; const leafWidth = Math.max(3, Math.min(10, 3 + v.t * 2500)); return `<rect class="fixed" x="50" y="55" width="65" height="220" rx="10"/><path class="leaf" style="stroke-width:${leafWidth}" d="M115 100 C260 ${100 + p * 13} 410 ${100 + p * 13} ${535 + dx} 100"/><path class="leaf" style="stroke-width:${leafWidth}" d="M115 230 C260 ${230 + p * 13} 410 ${230 + p * 13} ${535 + dx} 230"/><g class="motion-group" transform="translate(${dx} 0)"><rect class="moving" x="535" y="70" width="80" height="190" rx="12"/></g><path class="dimension" d="M140 295H515"/>${label(315,315,`L = ${number(v.L*1e3)} mm`)}${label(235,82,`b × t = ${number(v.b*1e3)} × ${number(v.t*1e3)} mm`)}${label(520,48,`uₓ = ${number(p*v.travel*1e3,2)} mm`)}`; },
-    crossPivot: () => { const rotation = p * v.angle * 180 / Math.PI; const endA = rotatePoint(540,240,rotation); const endB = rotatePoint(540,90,rotation); return `<rect class="fixed" x="70" y="60" width="82" height="210" rx="12"/><path class="leaf" d="M150 90L${endA[0]} ${endA[1]}"/><path class="leaf" d="M150 240L${endB[0]} ${endB[1]}"/><g transform="rotate(${rotation} 555 165)"><rect class="moving" x="530" y="60" width="70" height="210" rx="12"/></g><circle cx="345" cy="165" r="7" fill="#d8ff4f"/>${label(270,300,`L = ${number(v.L*1e3)} mm`)}${label(285,150,"a = 0.5L")}${label(500,45,`θ = ${number(p*v.angle*180/Math.PI,2)}°`)}`; },
-    tangential: () => { const dx = p * 28; const dy = p * 10; return `<circle class="fixed" cx="360" cy="165" r="128"/>${foldedLeaves(dx,dy)}<circle class="moving" cx="${360+dx}" cy="${165+dy}" r="55"/><path class="dimension" d="M360 165H482"/>${label(390,153,`r = ${number(v.radius*1e3)} mm`)}${label(275,320,`L = ${number(v.L*1e3)} mm · δ = ${number(p*v.travel*1e3,2)} mm`)}`; },
+    parallel: () => { const dx = p * 70; const leafWidth = Math.max(3, Math.min(10, 3 + v.t * 2500)); return `<rect class="fixed" x="205" y="270" width="310" height="42" rx="10"/><path class="leaf" style="stroke-width:${leafWidth}" d="M275 270 C275 215 ${275 + dx} 145 ${275 + dx} 90"/><path class="leaf" style="stroke-width:${leafWidth}" d="M445 270 C445 215 ${445 + dx} 145 ${445 + dx} 90"/><g class="motion-group" transform="translate(${dx} 0)"><rect class="moving" x="205" y="48" width="310" height="42" rx="10"/></g><path class="dimension" d="M170 100V260"/>${label(125,185,`L = ${number(v.L*1e3)} mm`)}${label(285,38,`b × t = ${number(v.b*1e3)} × ${number(v.t*1e3)} mm`)}${label(500,115,`uₓ = ${number(p*v.travel*1e3,2)} mm`)}`; },
+    crossPivot: () => { const rotation = p * v.angle * 180 / Math.PI; const pivotX = 345; const pivotY = 165; const endA = rotatePoint(540,240,rotation,pivotX,pivotY); const endB = rotatePoint(540,90,rotation,pivotX,pivotY); return `<rect class="fixed" x="70" y="60" width="82" height="210" rx="12"/><path class="leaf" d="M150 90L${endA[0]} ${endA[1]}"/><path class="leaf" d="M150 240L${endB[0]} ${endB[1]}"/><g transform="rotate(${rotation} ${pivotX} ${pivotY})"><rect class="moving" x="530" y="60" width="70" height="210" rx="12"/></g><circle cx="${pivotX}" cy="${pivotY}" r="7" fill="#d8ff4f"/>${label(270,300,`L = ${number(v.L*1e3)} mm`)}${label(285,150,"pivot · a = 0.5L")}${label(500,45,`θ = ${number(p*v.angle*180/Math.PI,2)}°`)}`; },
+    tangential: () => { const rotation = v.radius > 0 ? p * v.travel / v.radius * 180 / Math.PI : 0; const movingMarkers = [0,120,240].map((degrees) => `<circle cx="${360 + 38*Math.cos(degrees*Math.PI/180)}" cy="${165 + 38*Math.sin(degrees*Math.PI/180)}" r="5" fill="#d8ff4f"/>`).join(""); return `<circle class="fixed" cx="360" cy="165" r="128"/>${foldedLeaves(rotation)}<g transform="rotate(${rotation} 360 165)"><circle class="moving" cx="360" cy="165" r="55"/>${movingMarkers}<path class="dimension" d="M360 165H410"/></g><path class="dimension" d="M360 165H482"/>${label(390,153,`r = ${number(v.radius*1e3)} mm`)}${label(245,315,`L = ${number(v.L*1e3)} mm · δ = ${number(p*v.travel*1e3,2)} mm · θ = ${number(rotation,2)}°`)}`; },
     zeroStiffness: () => { const dx = p * 65; return `<rect class="fixed" x="45" y="55" width="70" height="220" rx="10"/><path class="leaf" d="M115 90 C260 ${90+p*10} 410 ${90+p*10} ${535+dx} 90"/><path class="leaf" d="M115 240 C260 ${240+p*10} 410 ${240+p*10} ${535+dx} 240"/><path class="negative" d="M325 165 C390 ${115-p*20} 470 ${215+p*20} ${535+dx} 165"/><g transform="translate(${dx} 0)"><rect class="moving" x="535" y="65" width="80" height="200" rx="12"/></g>${label(155,75,`positive tₚ = ${number(v.tp*1e3)} mm`)}${label(335,105,`buckled tₙ = ${number(v.tn*1e3)} mm`)}${label(520,45,`uₓ = ${number(p*v.travel*1e3,2)} mm`)}`; },
     staticBalance: () => { const a = -30 + p*85; return `<line class="fixed" x1="120" y1="70" x2="120" y2="275"/><circle class="fixed" cx="360" cy="170" r="18"/><g transform="rotate(${a} 360 170)"><path class="leaf-thin" d="M360 170H555"/><circle class="moving" cx="555" cy="170" r="30"/>${label(440,155,`l = ${number(v.armLength*1e3)} mm`)}</g><path class="negative" d="M120 90L245 90L360 170"/>${label(135,75,`spring c = ${number(v.springStiffness)} N/m`)}${label(370,205,`θ preview ${number(p*100,0)}%`)}`; },
   };

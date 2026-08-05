@@ -4,6 +4,6 @@
   "private": true,
   "description": "Interactive flexure and precision mechanism calculator",
   "scripts": {
-    "test": "node test/calculator.test.js"
+    "test": "node test/calculator.test.js && node test/motion.test.js"
   }
 }
