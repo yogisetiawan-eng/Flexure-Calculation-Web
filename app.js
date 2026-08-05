@@ -11,7 +11,7 @@ const TYPES = {
   parallel: {
     name: "Parallel leaf guidance", short: "Linear motion · baseline", reference: `${JPE}2-leaf-springs-parallel/`,
     description: "Two identical prismatic leaves and a rigid moving body. The model omits fatigue, tolerances, stress concentrations, buckling, dynamics, and joint compliance.",
-    fields: [field("L", "Leaf length", "L", "mm", 60, 1e-3), field("b", "Leaf width", "b", "mm", 10, 1e-3), field("t", "Leaf thickness", "t", "mm", 1.2, 1e-3), field("travel", "Requested travel", "uₓ", "mm", 4, 1e-3, { min: 0 })],
+    fields: [field("L", "Leaf length", "L", "mm", 60, 1e-3), field("b", "Leaf width", "b", "mm", 10, 1e-3), field("t", "Leaf thickness", "t", "mm", 1.2, 1e-3)],
     formulas: [["Drive stiffness", "Cₓ = 24EI/L³"], ["Parasitic shift", "u_z = 3uₓ²/(5L)"], ["Travel limit", "uₓ,max = L²σ/(3Et)"]],
   },
   crossPivot: {
@@ -48,7 +48,7 @@ const $ = (selector) => document.querySelector(selector);
 const el = {
   picker: $("#type-picker"), materialFields: $("#material-fields"), preset: $("#material-preset"), materialSpec: $("#material-spec-preview"), E: $("#youngs-modulus"), yield: $("#yield-strength"), poisson: $("#poisson"), density: $("#density"),
   inputs: $("#dynamic-inputs"), error: $("#input-error"), status: $("#status-badge"), metrics: $("#metrics-grid"), primaryLabel: $("#primary-label"), primary: $("#primary-value"), primaryNote: $("#primary-note"), fill: $("#limit-fill"), warning: $("#warning-card"),
-  layer: $("#schematic-layer"), slider: $("#motion-slider"), motionOutput: $("#motion-output"), play: $("#play-motion"), reset: $("#reset-button"), inputHeading: $("#input-heading"), resultHeading: $("#result-heading"), methodCopy: $("#method-copy"), reference: $("#reference-link"), formulas: $("#formula-list"),
+  layer: $("#schematic-layer"), slider: $("#motion-slider"), motionLabel: $("#motion-label"), motionOutput: $("#motion-output"), play: $("#play-motion"), reset: $("#reset-button"), inputHeading: $("#input-heading"), resultHeading: $("#result-heading"), methodCopy: $("#method-copy"), reference: $("#reference-link"), formulas: $("#formula-list"),
   dialog: $("#material-dialog"), materialForm: $("#material-form"), newMaterial: $("#new-material"), deleteMaterial: $("#delete-material"),
 };
 
@@ -80,7 +80,9 @@ function buildInputs() {
   el.methodCopy.textContent = type.description;
   el.reference.href = type.reference;
   el.formulas.innerHTML = type.formulas.map(([name, formula]) => `<div><span>${name}</span><code>${formula}</code></div>`).join("");
-  el.slider.value = 0; updateMotionOutput();
+  el.slider.value = 0;
+  el.motionLabel.textContent = currentType === "parallel" ? "Travel uₓ (allowable range)" : "Preview position";
+  updateMotionOutput();
 }
 
 function readValues() {
@@ -88,9 +90,13 @@ function readValues() {
   const values = {};
   type.fields.forEach((f) => { values[f.id] = Number($(`#field-${f.id}`).value) * f.factor; });
   if (!type.noMaterial) Object.assign(values, { E: Number(el.E.value) * 1e9, yieldStrength: Number(el.yield.value) * 1e6, poisson: Number(el.poisson.value), density: Number(el.density.value) });
+  if (currentType === "parallel") {
+    const maxTravel = values.L ** 2 * values.yieldStrength / (3 * values.E * values.t);
+    values.travel = Number(el.slider.value) / 100 * maxTravel;
+  }
   return values;
 }
-function isValid(values) { return Object.values(values).every((v) => Number.isFinite(v)) && Object.entries(values).every(([key, value]) => ["angle", "travel", "density", "poisson"].includes(key) ? value >= 0 : value > 0); }
+function isValid(values) { return Object.values(values).every((v) => Number.isFinite(v)) && Object.entries(values).every(([key, value]) => ["angle", "travel"].includes(key) ? (currentType === "parallel" || currentType === "staticBalance" || value >= 0) : ["density", "poisson"].includes(key) ? value >= 0 : value > 0); }
 function number(value, digits = 3) { return Number(value).toLocaleString(undefined, { maximumFractionDigits: digits }); }
 function eng(value, unit) {
   if (!Number.isFinite(value)) return "—";
@@ -104,7 +110,7 @@ const pct = (v) => `${number(v * 100, 1)}%`;
 
 function viewModel(result, values) {
   const views = {
-    parallel: { label: "Force at requested travel", primary: eng(result.force, "N"), note: `${mm(values.travel)} requested · ${mm(result.maxTravel)} allowable`, utilization: result.utilization, metrics: [["Drive stiffness", eng(result.driveStiffness, "N/m"), "Cₓ"], ["Lateral stiffness", eng(result.lateralStiffness, "N/m"), "Cᵧ"], ["Longitudinal stiffness", eng(result.longitudinalStiffness, "N/m"), "Cz"], ["Parasitic shortening", mm(result.parasitic, 4), "uz"], ["Allowable travel", mm(result.maxTravel), "stress limit"], ["Allowable force", eng(result.maxForce, "N"), "Cₓ × allowable travel"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)], ["Cz / Cₓ ratio", `${number(result.stiffnessRatio, 0)}×`, "guidance ratio"]], warning: "Requested travel exceeds the entered allowable stress." },
+    parallel: { label: "Force at illustrated uₓ", primary: eng(result.force, "N"), note: `${mm(values.travel)} illustrated · ±${mm(result.maxTravel)} allowable`, utilization: result.utilization, metrics: [["Drive stiffness", eng(result.driveStiffness, "N/m"), "Cₓ"], ["Lateral stiffness", eng(result.lateralStiffness, "N/m"), "Cᵧ"], ["Longitudinal stiffness", eng(result.longitudinalStiffness, "N/m"), "Cz"], ["Parasitic shortening", mm(result.parasitic, 4), "uz"], ["Allowable travel", `±${mm(result.maxTravel)}`, "stress limit"], ["Allowable force", eng(result.maxForce, "N"), "Cₓ × allowable travel"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)], ["Cz / Cₓ ratio", `${number(result.stiffnessRatio, 0)}×`, "guidance ratio"]], warning: "Illustrated travel exceeds the entered allowable stress." },
     crossPivot: { label: "Moment at requested angle", primary: eng(result.moment, "N·m"), note: `${deg(values.angle)} requested · ${deg(result.maxAngle)} allowable`, utilization: result.utilization, metrics: [["Rotational stiffness", eng(result.rotationalStiffness, "N·m/rad"), "Kz"], ["Maximum angle", deg(result.maxAngle), "stress limit"], ["Radial buckle load", eng(result.buckleLoad, "N"), "reference load"], ["Rolling radius", mm(result.rollingRadius), "ρ at a = 0.5"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Requested angle exceeds the analytical stress limit." },
     tangential: { label: "Radial force at requested travel", primary: eng(result.force, "N"), note: `${mm(values.travel)} requested · ${mm(result.maxTravel)} unidirectional limit`, utilization: result.utilization, metrics: [["Radial stiffness", eng(result.radialStiffness, "N/m"), "combined"], ["Axial stiffness", eng(result.axialStiffness, "N/m"), "combined"], ["Tilt stiffness", eng(result.tiltStiffness, "N·m/rad"), "Kx = Ky"], ["Yaw stiffness", eng(result.yawStiffness, "N·m/rad"), "Kz"], ["Allowable stroke", mm(result.maxTravel), "JPE limit"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Requested travel exceeds the unidirectional stroke limit." },
     zeroStiffness: { label: "Net force at requested travel", primary: eng(result.force, "N"), note: `Net stiffness ${eng(result.resultantStiffness, "N/m")} · stable target is 0–5% of positive stiffness`, utilization: result.utilization, safe: result.withinRange && result.isStable && result.tuningError <= 0.05 && result.maxExternalLoad > 0 && result.remainingBuckleDistance > 0, metrics: [["Positive stiffness", eng(result.positiveStiffness, "N/m"), "parallel guide"], ["Negative stiffness", eng(result.negativeStiffness, "N/m"), "buckled leaf"], ["Resultant stiffness", eng(result.resultantStiffness, "N/m"), result.isStable ? `${pct(result.tuningError)} positive residual` : "negative · unstable"], ["Exact-zero leaf thickness", mm(result.targetNegativeThickness, 4), "use slightly less for stability"], ["Working half-range", `±${mm(result.halfRange)}`, "empirical JPE limit"], ["External load limit", eng(result.maxExternalLoad, "N"), "must be positive"], ["Parasitic Z shift", mm(result.parasitic, 4), `${mm(result.remainingBuckleDistance, 4)} buckle distance remains`]], warning: "Retune the negative leaf: the design must have positive net stiffness within 5%, remain inside the working range, preserve buckle distance, and retain positive external-load margin." },
@@ -150,7 +156,7 @@ function drawSchematic(v) {
     return `<path class="leaf-thin" d="M${sx} ${sy} L${mx + normalX} ${my + normalY} L${mx - normalX} ${my - normalY} L${ex} ${ey}"/>`;
   }).join("");
   const drawings = {
-    parallel: () => { const dx = p * 70; const actualTravel = p * v.travel; const parasitic = 3 * actualTravel ** 2 / (5 * v.L); const dz = v.travel ? parasitic * 70 / Math.abs(v.travel) : 0; const leafWidth = Math.max(3, Math.min(10, 3 + v.t * 2500)); return `<rect class="fixed" x="205" y="270" width="310" height="42" rx="10"/><path class="leaf" style="stroke-width:${leafWidth}" d="M275 270 C275 215 ${275 + dx} ${145 + dz} ${275 + dx} ${90 + dz}"/><path class="leaf" style="stroke-width:${leafWidth}" d="M445 270 C445 215 ${445 + dx} ${145 + dz} ${445 + dx} ${90 + dz}"/><g class="motion-group" transform="translate(${dx} ${dz})"><rect class="moving" x="205" y="48" width="310" height="42" rx="10"/></g><path class="dimension" d="M170 100V260"/>${label(125,185,`L = ${number(v.L*1e3)} mm`)}${label(285,38,`b × t = ${number(v.b*1e3)} × ${number(v.t*1e3)} mm`)}${label(500,115,`uₓ = ${number(actualTravel*1e3,2)} mm`)}${label(500,135,`u_z = ${number(parasitic*1e3,4)} mm`)}`; },
+    parallel: () => { const dx = p * 70; const actualTravel = v.travel; const maxTravel = v.L ** 2 * v.yieldStrength / (3 * v.E * v.t); const parasitic = 3 * actualTravel ** 2 / (5 * v.L); const dz = maxTravel ? parasitic * 70 / Math.abs(maxTravel) : 0; const leafWidth = Math.max(3, Math.min(10, 3 + v.t * 2500)); return `<rect class="fixed" x="205" y="270" width="310" height="42" rx="10"/><path class="leaf" style="stroke-width:${leafWidth}" d="M275 270 C275 215 ${275 + dx} ${145 + dz} ${275 + dx} ${90 + dz}"/><path class="leaf" style="stroke-width:${leafWidth}" d="M445 270 C445 215 ${445 + dx} ${145 + dz} ${445 + dx} ${90 + dz}"/><g class="motion-group" transform="translate(${dx} ${dz})"><rect class="moving" x="205" y="48" width="310" height="42" rx="10"/></g><path class="dimension" d="M170 100V260"/>${label(125,185,`L = ${number(v.L*1e3)} mm`)}${label(285,38,`b × t = ${number(v.b*1e3)} × ${number(v.t*1e3)} mm`)}${label(500,115,`uₓ = ${number(actualTravel*1e3,2)} mm`)}${label(500,135,`u_z = ${number(parasitic*1e3,4)} mm`)}`; },
     crossPivot: () => { const rotation = p * v.angle * 180 / Math.PI; const pivotX = 345; const pivotY = 165; const endA = rotatePoint(540,240,rotation,pivotX,pivotY); const endB = rotatePoint(540,90,rotation,pivotX,pivotY); return `<rect class="fixed" x="70" y="60" width="82" height="210" rx="12"/><path class="leaf" d="M150 90L${endA[0]} ${endA[1]}"/><path class="leaf" d="M150 240L${endB[0]} ${endB[1]}"/><g transform="rotate(${rotation} ${pivotX} ${pivotY})"><rect class="moving" x="530" y="60" width="70" height="210" rx="12"/></g><circle cx="${pivotX}" cy="${pivotY}" r="7" fill="#d8ff4f"/>${label(270,300,`L = ${number(v.L*1e3)} mm`)}${label(285,150,"pivot · a = 0.5L")}${label(500,45,`θ = ${number(p*v.angle*180/Math.PI,2)}°`)}`; },
     tangential: () => { const rotation = v.radius > 0 ? p * v.travel / v.radius * 180 / Math.PI : 0; const movingMarkers = [0,120,240].map((degrees) => `<circle cx="${360 + 38*Math.cos(degrees*Math.PI/180)}" cy="${165 + 38*Math.sin(degrees*Math.PI/180)}" r="5" fill="#d8ff4f"/>`).join(""); return `<circle class="fixed" cx="360" cy="165" r="128"/>${foldedLeaves(rotation)}<g transform="rotate(${rotation} 360 165)"><circle class="moving" cx="360" cy="165" r="55"/>${movingMarkers}<path class="dimension" d="M360 165H410"/></g><path class="dimension" d="M360 165H482"/>${label(390,153,`r = ${number(v.radius*1e3)} mm`)}${label(245,315,`L = ${number(v.L*1e3)} mm · δ = ${number(p*v.travel*1e3,2)} mm · θ = ${number(rotation,2)}°`)}`; },
     zeroStiffness: () => { const dx = p * 65; const actualTravel = p * v.travel; const parasitic = 3 * actualTravel ** 2 / (5 * v.Lp); const dz = v.travel ? parasitic * 65 / Math.abs(v.travel) : 0; return `<rect class="fixed" x="205" y="270" width="310" height="42" rx="10"/><path class="leaf" d="M270 270 C270 215 ${270 + dx} ${145 + dz} ${270 + dx} ${90 + dz}"/><path class="leaf" d="M450 270 C450 215 ${450 + dx} ${145 + dz} ${450 + dx} ${90 + dz}"/><path class="negative" d="M360 270 C300 225 ${420 + dx} ${150 + dz} ${360 + dx} ${90 + dz}"/><g class="motion-group" transform="translate(${dx} ${dz})"><rect class="moving" x="205" y="48" width="310" height="42" rx="10"/></g>${label(115,185,`positive guide tₚ = ${number(v.tp*1e3)} mm`)}${label(370,210,`buckled leaf tₙ = ${number(v.tn*1e3)} mm`)}${label(500,115,`uₓ = ${number(actualTravel*1e3,2)} mm`)}${label(500,135,`z = ${number(parasitic*1e3,4)} mm`)}`; },
@@ -158,9 +164,15 @@ function drawSchematic(v) {
   };
   el.layer.innerHTML = drawings[currentType](); updateMotionOutput();
 }
-function updateMotionOutput() { el.motionOutput.value = `${el.slider.value}%`; }
+function updateMotionOutput(values) {
+  if (currentType === "parallel") {
+    try { el.motionOutput.value = `uₓ = ${mm((values || readValues()).travel)}`; } catch { el.motionOutput.value = "uₓ = —"; }
+    return;
+  }
+  el.motionOutput.value = `${el.slider.value}%`;
+}
 function stopAnimation() { cancelAnimationFrame(animationFrame); animationFrame = 0; el.play.textContent = "▶ Play motion"; el.play.setAttribute("aria-pressed", "false"); }
-function animate(time) { if (!animationStart) animationStart = time; el.slider.value = Math.round(Math.sin((time - animationStart) / 850) * 100); drawSchematic(readValues()); animationFrame = requestAnimationFrame(animate); }
+function animate(time) { if (!animationStart) animationStart = time; el.slider.value = Math.round(Math.sin((time - animationStart) / 850) * 100); currentType === "parallel" ? render() : drawSchematic(readValues()); animationFrame = requestAnimationFrame(animate); }
 
 el.picker.addEventListener("click", (event) => { const button = event.target.closest("[data-type]"); if (!button) return; stopAnimation(); currentType = button.dataset.type; renderTypePicker(); buildInputs(); render(); });
 el.inputs.addEventListener("input", render); [el.E, el.yield, el.poisson, el.density].forEach((input) => input.addEventListener("input", render));

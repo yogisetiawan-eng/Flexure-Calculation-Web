@@ -70,11 +70,11 @@
             <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5 0 9Z"></path></marker></defs>
             <g id="schematic-layer"></g>
           </svg>
-          <label class="motion-control"><span>Preview position</span><input id="motion-slider" type="range" min="-100" max="100" value="0"><output id="motion-output">0%</output></label>
+          <label class="motion-control"><span id="motion-label">Preview position</span><input id="motion-slider" type="range" min="-100" max="100" value="0"><output id="motion-output">0%</output></label>
         </section>
 
         <section class="primary-result">
-          <span id="primary-label">Force at requested travel</span>
+          <span id="primary-label">Force at illustrated travel</span>
           <strong id="primary-value" aria-live="polite">—</strong>
           <p id="primary-note">Enter valid dimensions to calculate.</p>
           <div class="limit-meter"><span id="limit-fill"></span></div>
