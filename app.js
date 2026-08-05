@@ -46,7 +46,7 @@ let animationStart = 0;
 let editingMaterialId = null;
 const $ = (selector) => document.querySelector(selector);
 const el = {
-  picker: $("#type-picker"), materialFields: $("#material-fields"), preset: $("#material-preset"), materialSpec: $("#material-spec-preview"), E: $("#youngs-modulus"), yield: $("#yield-strength"), poisson: $("#poisson"), density: $("#density"),
+  picker: $("#type-picker"), materialFields: $("#material-fields"), preset: $("#material-preset"), materialSpec: $("#material-spec-preview"), E: $("#youngs-modulus"), yield: $("#yield-strength"), tensile: $("#tensile-strength"), poisson: $("#poisson"), density: $("#density"),
   inputs: $("#dynamic-inputs"), error: $("#input-error"), status: $("#status-badge"), metrics: $("#metrics-grid"), primaryLabel: $("#primary-label"), primary: $("#primary-value"), primaryNote: $("#primary-note"), fill: $("#limit-fill"), warning: $("#warning-card"),
   layer: $("#schematic-layer"), slider: $("#motion-slider"), motionLabel: $("#motion-label"), motionOutput: $("#motion-output"), play: $("#play-motion"), reset: $("#reset-button"), inputHeading: $("#input-heading"), resultHeading: $("#result-heading"), methodCopy: $("#method-copy"), reference: $("#reference-link"), formulas: $("#formula-list"),
   dialog: $("#material-dialog"), materialForm: $("#material-form"), newMaterial: $("#new-material"), deleteMaterial: $("#delete-material"),
@@ -64,7 +64,7 @@ function refreshMaterialOptions(selected = el.preset.value || "stainless") {
 function escapeHtml(value) { return String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function applyMaterial(id) {
   const m = allMaterials()[id]; if (!m) return;
-  el.E.value = m.E; el.yield.value = m.yield; el.poisson.value = m.poisson; el.density.value = m.density;
+  el.E.value = m.E; el.yield.value = m.yield; el.tensile.value = m.tensile ?? ""; el.poisson.value = m.poisson; el.density.value = m.density;
   el.preset.title = m.spec || ""; el.materialSpec.textContent = m.spec || "No specification note saved."; el.deleteMaterial.hidden = !id.startsWith("user-"); render();
 }
 
@@ -107,7 +107,7 @@ const pct = (v) => `${number(v * 100, 1)}%`;
 
 function viewModel(result, values) {
   const views = {
-    parallel: { label: "Force at illustrated uₓ", primary: eng(result.force, "N"), note: `${mm(values.travel)} illustrated · ±${mm(result.maxTravel)} allowable`, utilization: result.utilization, metrics: [["Drive stiffness", eng(result.driveStiffness, "N/m"), "Cₓ"], ["Lateral stiffness", eng(result.lateralStiffness, "N/m"), "Cᵧ"], ["Longitudinal stiffness", eng(result.longitudinalStiffness, "N/m"), "Cz"], ["Parasitic shortening", mm(result.parasitic, 4), "uz"], ["Allowable travel", `±${mm(result.maxTravel)}`, "stress limit"], ["Allowable force", eng(result.maxForce, "N"), "Cₓ × allowable travel"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)], ["Cz / Cₓ ratio", `${number(result.stiffnessRatio, 0)}×`, "guidance ratio"]], warning: "Illustrated travel exceeds the entered allowable stress." },
+    parallel: { label: "Force at illustrated uₓ", primary: eng(result.force, "N"), note: `${mm(values.travel)} illustrated · ±${mm(result.maxTravel)} yield-limited`, utilization: result.utilization, metrics: [["Drive stiffness", eng(result.driveStiffness, "N/m"), "Cₓ"], ["Lateral stiffness", eng(result.lateralStiffness, "N/m"), "Cᵧ"], ["Longitudinal stiffness", eng(result.longitudinalStiffness, "N/m"), "Cz"], ["Parasitic shortening", mm(result.parasitic, 4), "uz"], ["Yield-limited travel", `±${mm(result.maxTravel)}`, "based on σy"], ["Yield-limited force", eng(result.maxForce, "N"), "Cₓ × yield-limited travel"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)], ["Cz / Cₓ ratio", `${number(result.stiffnessRatio, 0)}×`, "guidance ratio"]], warning: "Illustrated travel exceeds the entered yield strength." },
     crossPivot: { label: "Moment at illustrated θ", primary: eng(result.moment, "N·m"), note: `${deg(values.angle)} illustrated · ±${deg(result.maxAngle)} allowable`, utilization: result.utilization, metrics: [["Rotational stiffness", eng(result.rotationalStiffness, "N·m/rad"), "Kz"], ["Maximum angle", `±${deg(result.maxAngle)}`, "stress limit"], ["Radial buckle load", eng(result.buckleLoad, "N"), "reference load"], ["Rolling radius", mm(result.rollingRadius), "ρ at a = 0.5"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Illustrated angle exceeds the analytical stress limit." },
     tangential: { label: "Torque at illustrated rotation", primary: eng(result.torque, "N·m"), note: `${deg(result.angle)} · edge stroke ${mm(values.travel)} · ±${mm(result.maxTravel)} limit`, utilization: result.utilization, metrics: [["Tangential force", eng(result.force, "N"), "C radial × δ"], ["Radial stiffness", eng(result.radialStiffness, "N/m"), "combined"], ["Axial stiffness", eng(result.axialStiffness, "N/m"), "combined"], ["Tilt stiffness", eng(result.tiltStiffness, "N·m/rad"), "Kx = Ky"], ["Yaw stiffness", eng(result.yawStiffness, "N·m/rad"), "Kz"], ["Allowable edge stroke", `±${mm(result.maxTravel)}`, "JPE limit"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Illustrated travel exceeds the unidirectional stroke limit." },
     zeroStiffness: { label: "Net force at illustrated uₓ", primary: eng(result.force, "N"), note: `${mm(values.travel)} illustrated · net stiffness ${eng(result.resultantStiffness, "N/m")}`, utilization: result.utilization, safe: result.withinRange && result.isStable && result.tuningError <= 0.05 && result.maxExternalLoad > 0 && result.remainingBuckleDistance > 0, metrics: [["Positive stiffness", eng(result.positiveStiffness, "N/m"), "parallel guide"], ["Negative stiffness", eng(result.negativeStiffness, "N/m"), "buckled leaf"], ["Resultant stiffness", eng(result.resultantStiffness, "N/m"), result.isStable ? `${pct(result.tuningError)} positive residual` : "negative · unstable"], ["Exact-zero leaf thickness", mm(result.targetNegativeThickness, 4), "use slightly less for stability"], ["Working half-range", `±${mm(result.halfRange)}`, "empirical JPE limit"], ["External load limit", eng(result.maxExternalLoad, "N"), "must be positive"], ["Parasitic Z shift", mm(result.parasitic, 4), `${mm(result.remainingBuckleDistance, 4)} buckle distance remains`]], warning: "Retune the negative leaf: the design must have positive net stiffness within 5%, remain inside the working range, preserve buckle distance, and retain positive external-load margin." },
@@ -170,15 +170,15 @@ function stopAnimation() { cancelAnimationFrame(animationFrame); animationFrame 
 function animate(time) { if (!animationStart) animationStart = time; el.slider.value = Math.round(Math.sin((time - animationStart) / 850) * 100); render(); animationFrame = requestAnimationFrame(animate); }
 
 el.picker.addEventListener("click", (event) => { const button = event.target.closest("[data-type]"); if (!button) return; stopAnimation(); currentType = button.dataset.type; renderTypePicker(); buildInputs(); render(); });
-el.inputs.addEventListener("input", render); [el.E, el.yield, el.poisson, el.density].forEach((input) => input.addEventListener("input", render));
+el.inputs.addEventListener("input", render); [el.E, el.yield, el.tensile, el.poisson, el.density].forEach((input) => input.addEventListener("input", render));
 el.preset.addEventListener("change", () => applyMaterial(el.preset.value));
 el.slider.addEventListener("input", () => { stopAnimation(); render(); });
 el.play.addEventListener("click", () => { if (animationFrame) return stopAnimation(); animationStart = 0; el.play.textContent = "■ Stop motion"; el.play.setAttribute("aria-pressed", "true"); animationFrame = requestAnimationFrame(animate); });
 el.reset.addEventListener("click", () => { stopAnimation(); buildInputs(); applyMaterial(el.preset.value); render(); });
 el.newMaterial.addEventListener("click", () => {
   editingMaterialId = el.preset.value.startsWith("user-") ? el.preset.value : null;
-  const material = editingMaterialId ? allMaterials()[editingMaterialId] : { name: "", E: el.E.value, yield: el.yield.value, poisson: el.poisson.value, density: el.density.value, spec: "" };
-  $("#material-name").value = material.name; $("#material-E").value = material.E; $("#material-yield").value = material.yield; $("#material-poisson").value = material.poisson; $("#material-density").value = material.density; $("#material-spec").value = material.spec || "";
+  const material = editingMaterialId ? allMaterials()[editingMaterialId] : { name: "", E: el.E.value, yield: el.yield.value, tensile: el.tensile.value, poisson: el.poisson.value, density: el.density.value, spec: "" };
+  $("#material-name").value = material.name; $("#material-E").value = material.E; $("#material-yield").value = material.yield; $("#material-tensile").value = material.tensile ?? ""; $("#material-poisson").value = material.poisson; $("#material-density").value = material.density; $("#material-spec").value = material.spec || "";
   $("#save-material").textContent = editingMaterialId ? "Update material" : "Save material";
   el.dialog.showModal();
 });
@@ -193,8 +193,11 @@ el.materialForm.addEventListener("click", (event) => {
 el.dialog.addEventListener("cancel", (event) => { event.preventDefault(); closeMaterialDialog(); });
 el.materialForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const material = { name: $("#material-name").value.trim(), E: Number($("#material-E").value), yield: Number($("#material-yield").value), poisson: Number($("#material-poisson").value), density: Number($("#material-density").value), spec: $("#material-spec").value.trim() };
-  const validMaterial = material.name && material.E > 0 && material.yield > 0 && material.poisson >= 0 && material.poisson <= 0.5 && material.density >= 0 && [material.E, material.yield, material.poisson, material.density].every(Number.isFinite);
+  const tensileInput = $("#material-tensile").value.trim();
+  const material = { name: $("#material-name").value.trim(), E: Number($("#material-E").value), yield: Number($("#material-yield").value), tensile: tensileInput ? Number(tensileInput) : null, poisson: Number($("#material-poisson").value), density: Number($("#material-density").value), spec: $("#material-spec").value.trim() };
+  const validTensile = material.tensile == null || (Number.isFinite(material.tensile) && material.tensile >= material.yield);
+  $("#material-tensile").setCustomValidity(validTensile ? "" : "Ultimate tensile strength must be greater than or equal to yield strength.");
+  const validMaterial = material.name && material.E > 0 && material.yield > 0 && validTensile && material.poisson >= 0 && material.poisson <= 0.5 && material.density >= 0 && [material.E, material.yield, material.poisson, material.density].every(Number.isFinite);
   if (!validMaterial) { el.materialForm.reportValidity(); return; }
   const id = editingMaterialId || `user-${Date.now()}`; const materials = loadCustomMaterials(); materials[id] = material; saveCustomMaterials(materials); refreshMaterialOptions(id); editingMaterialId = null; el.materialForm.reset(); el.dialog.close();
 });

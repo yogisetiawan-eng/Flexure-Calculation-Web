@@ -41,9 +41,11 @@
           </div>
           <p id="material-spec-preview" class="storage-note field-wide"></p>
           <label class="field"><span>Young's modulus <em>E</em></span><span class="input-with-unit"><input id="youngs-modulus" type="number" min="0.001" step="any"><b>GPa</b></span></label>
-          <label class="field"><span>Allowable stress <em>σ</em></span><span class="input-with-unit"><input id="yield-strength" type="number" min="0.001" step="any"><b>MPa</b></span></label>
+          <label class="field"><span>Yield strength <em>σ<sub>y</sub></em></span><span class="input-with-unit"><input id="yield-strength" type="number" min="0.001" step="any"><b>MPa</b></span></label>
+          <label class="field"><span>Ultimate tensile strength <em>σ<sub>u</sub></em></span><span class="input-with-unit"><input id="tensile-strength" type="number" min="0.001" step="any" placeholder="Optional"><b>MPa</b></span></label>
           <label class="field"><span>Poisson's ratio <em>ν</em></span><span class="input-with-unit"><input id="poisson" type="number" min="0" max="0.5" step="any"><b>—</b></span></label>
           <label class="field"><span>Density <em>ρ</em></span><span class="input-with-unit"><input id="density" type="number" min="0" step="any"><b>kg/m³</b></span></label>
+          <p class="storage-note field-wide">Elastic travel limits use yield strength. Ultimate tensile strength is stored for reference only.</p>
         </fieldset>
 
         <fieldset>
@@ -102,7 +104,8 @@
       <div class="dialog-grid">
         <label class="field field-wide"><span>Material name</span><input id="material-name" class="plain-input" required maxlength="60" placeholder="e.g. Invar 36"></label>
         <label class="field"><span>Young's modulus</span><span class="input-with-unit"><input id="material-E" type="number" min="0.001" step="any" required><b>GPa</b></span></label>
-        <label class="field"><span>Allowable stress</span><span class="input-with-unit"><input id="material-yield" type="number" min="0.001" step="any" required><b>MPa</b></span></label>
+        <label class="field"><span>Yield strength</span><span class="input-with-unit"><input id="material-yield" type="number" min="0.001" step="any" required><b>MPa</b></span></label>
+        <label class="field"><span>Ultimate tensile strength</span><span class="input-with-unit"><input id="material-tensile" type="number" min="0.001" step="any" placeholder="Optional"><b>MPa</b></span></label>
         <label class="field"><span>Poisson's ratio</span><span class="input-with-unit"><input id="material-poisson" type="number" min="0" max="0.5" step="any" value="0.3" required><b>—</b></span></label>
         <label class="field"><span>Density</span><span class="input-with-unit"><input id="material-density" type="number" min="0" step="any" value="0" required><b>kg/m³</b></span></label>
         <label class="field field-wide"><span>Specification / source</span><textarea id="material-spec" rows="3" placeholder="Standard, temper, datasheet URL, heat treatment, design note…"></textarea></label>

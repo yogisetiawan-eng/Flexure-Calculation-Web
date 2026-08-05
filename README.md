@@ -14,9 +14,9 @@ Each mode provides mechanism-specific inputs, live results, limit feedback, form
 
 ## Material library
 
-Four representative presets are included. Users can add their own named materials with Young's modulus, allowable stress, Poisson's ratio, density, and a specification/source note. Custom materials are stored in browser `localStorage`; they remain on that browser and device and are not uploaded.
+Four representative presets are included. Users can add their own named materials with Young's modulus, yield strength, optional ultimate tensile strength, Poisson's ratio, density, and a specification/source note. Custom materials are stored in browser `localStorage`; they remain on that browser and device and are not uploaded.
 
-Material and stress values are starting points only. Verify the exact grade, temper, product form, temperature, fatigue requirement, and design allowables for every real design.
+The flexure travel-limit equations use yield strength. Ultimate tensile strength is retained as a reference property and is not used as the elastic design limit. Material and stress values are starting points only; verify the exact grade, temper, product form, temperature, fatigue requirement, safety factor, and design allowables for every real design.
 
 ## Run locally
 
@@ -34,7 +34,7 @@ Then open `http://localhost:8080`.
 npm test
 ```
 
-The test suite independently checks the core equations for all five mechanism modes.
+The test suite independently checks the core equations for all five mechanism modes and the schematic/material interaction contracts.
 
 ## Scope and limitations
 

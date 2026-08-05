@@ -30,6 +30,10 @@ assert.match(app, /data-dialog-cancel/,
   "Custom material dialogs must expose a validation-independent cancel action.");
 assert.match(app, /material\.E > 0 && material\.yield > 0.*material\.poisson <= 0\.5.*material\.density >= 0/,
   "Custom material persistence must reject invalid engineering properties.");
+assert.match(app, /material\.tensile == null \|\| \(Number\.isFinite\(material\.tensile\) && material\.tensile >= material\.yield\)/,
+  "Ultimate tensile strength must be optional but not lower than yield strength when supplied.");
+assert.match(app, /el\.tensile\.value = m\.tensile \?\? ""/,
+  "Existing saved materials without ultimate tensile strength must remain compatible.");
 assert.doesNotMatch(app, /Requested (angle|travel|radial travel)/,
   "No mechanism may keep a second operating-point input disconnected from the slider.");
 for (const label of ["Pivot angle θ", "Rotation θ / edge stroke δ", "Operating angle θ"]) {
