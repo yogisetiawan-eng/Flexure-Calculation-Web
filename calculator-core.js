@@ -72,23 +72,31 @@
     const positiveStiffness = 24 * E * Ip / Lp ** 3;
     const negativeStiffness = -44.4 * E * In / Ln ** 3;
     const resultantStiffness = positiveStiffness + negativeStiffness;
+    const targetNegativeThickness = Math.cbrt((24 * Ip * Ln ** 3) / (44.4 * bn * Lp ** 3 / 12));
     const xi = Lp / (10000 * Lp + 7569 * Ln);
     const fullRange = 29 * Math.sqrt(15) * xi * Math.sqrt(buckleDistance * Ln / xi);
     const positiveBuckleLoad = 8 * Math.PI ** 2 * E * Ip / Lp ** 2;
     const negativeBuckleLoad = 4 * Math.PI ** 2 * E * In / Ln ** 2;
     const maxExternalLoad = (positiveBuckleLoad - negativeBuckleLoad) / 3;
+    const parasitic = 3 * travel ** 2 / (5 * Lp);
+    const tuningError = resultantStiffness / positiveStiffness;
     return {
       force: resultantStiffness * travel,
       positiveStiffness,
       negativeStiffness,
       resultantStiffness,
+      targetNegativeThickness,
+      tuningError,
+      isStable: resultantStiffness >= 0,
       fullRange,
       halfRange: fullRange / 2,
-      parasitic: 3 * travel ** 2 / (5 * Lp),
+      parasitic,
+      remainingBuckleDistance: buckleDistance - parasitic,
       positiveBuckleLoad,
       negativeBuckleLoad,
       maxExternalLoad,
       utilization: Math.abs(travel) / (fullRange / 2),
+      withinRange: Math.abs(travel) <= fullRange / 2,
     };
   }
 

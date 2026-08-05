@@ -98,7 +98,7 @@
 
   <dialog id="material-dialog">
     <form id="material-form" method="dialog">
-      <div class="panel-heading"><div><p class="step">Material library</p><h2>Add a custom material</h2></div><button class="dialog-close" value="cancel" aria-label="Close">×</button></div>
+      <div class="panel-heading"><div><p class="step">Material library</p><h2>Add a custom material</h2></div><button class="dialog-close" type="button" data-dialog-cancel aria-label="Close">×</button></div>
       <div class="dialog-grid">
         <label class="field field-wide"><span>Material name</span><input id="material-name" class="plain-input" required maxlength="60" placeholder="e.g. Invar 36"></label>
         <label class="field"><span>Young's modulus</span><span class="input-with-unit"><input id="material-E" type="number" min="0.001" step="any" required><b>GPa</b></span></label>
@@ -108,7 +108,7 @@
         <label class="field field-wide"><span>Specification / source</span><textarea id="material-spec" rows="3" placeholder="Standard, temper, datasheet URL, heat treatment, design note…"></textarea></label>
       </div>
       <p class="storage-note">Saved only in this browser on this device. Values remain editable after selection.</p>
-      <div class="dialog-actions"><button value="cancel" class="secondary-button">Cancel</button><button id="save-material" value="default" class="primary-button">Save material</button></div>
+      <div class="dialog-actions"><button type="button" data-dialog-cancel class="secondary-button">Cancel</button><button id="save-material" type="submit" class="primary-button">Save material</button></div>
     </form>
   </dialog>
 

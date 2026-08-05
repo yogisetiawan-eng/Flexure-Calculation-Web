@@ -30,11 +30,16 @@ closeTo(tangential.radialStiffness, 22.5 * tangentialInput.E * tangentialI / tan
 closeTo(tangential.maxTravel, 0.42 * tangentialInput.yieldStrength * tangentialInput.L ** 2 / (tangentialInput.E * tangentialInput.t));
 closeTo(tangential.yawStiffness, tangential.radialStiffness * tangentialInput.radius ** 2);
 
-const zeroInput = { E: 200e9, Lp: 60e-3, bp: 10e-3, tp: 1e-3, Ln: 45e-3, bn: 10e-3, tn: 0.7e-3, buckleDistance: 1.5e-3, travel: 1e-3 };
+const zeroInput = { E: 200e9, Lp: 60e-3, bp: 10e-3, tp: 1e-3, Ln: 45e-3, bn: 10e-3, tn: 0.610e-3, buckleDistance: 1.5e-3, travel: 1e-3 };
 const zero = model.zeroStiffness(zeroInput);
 closeTo(zero.resultantStiffness, zero.positiveStiffness + zero.negativeStiffness);
 closeTo(zero.force, zero.resultantStiffness * zeroInput.travel);
 assert.ok(zero.fullRange > 0);
+assert.ok(zero.isStable, "The default quasi-zero design must retain positive net stiffness");
+assert.ok(zero.tuningError > 0 && zero.tuningError < 0.05);
+assert.ok(zero.targetNegativeThickness > zeroInput.tn);
+closeTo(zero.remainingBuckleDistance, zeroInput.buckleDistance - zero.parasitic);
+assert.equal(zero.withinRange, true);
 
 const balanceInput = { mass: 2, gravity: 9.80665, armLength: 0.15, springStiffness: 500, anchor: 0.1, radius: 0.06, angle: Math.PI / 6 };
 const balance = model.staticBalance(balanceInput);
