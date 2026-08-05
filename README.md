@@ -1,22 +1,26 @@
-# Parallel Flexure Calculator
+# Flexure Design Studio
 
-A responsive, dependency-free web calculator for two identical leaf springs in parallel. It reproduces the stiffness and motion equations from the supplied Octave model and the [JPE Precision Point reference](https://www.jpe-innovations.com/precision-point/2-leaf-springs-parallel/).
+A responsive, dependency-free engineering calculator for early-stage sizing and visualization of precision mechanisms. The models follow the linked [JPE Precision Point](https://www.jpe-innovations.com/precision-point/) references.
 
-## What it calculates
+## Included calculators
 
-- Drive stiffness, `Cx`
-- Out-of-plane guiding stiffness, `Cy`
-- Longitudinal guiding stiffness at the requested travel, `Cz`
-- Parasitic shortening, `uz`
-- Maximum travel at the entered yield/allowable stress
-- Requested and maximum drive force
-- Calculated stress, utilization, and stiffness ratio
+- Two parallel leaf-spring guidance
+- Cross-spring pivot
+- Three parallel and tangential folded leaf springs at 120°
+- Zero-stiffness linear guidance
+- Static balancing mechanism
 
-Inputs are presented in practical engineering units (GPa, MPa, mm) and converted to SI internally.
+Each mode provides mechanism-specific inputs, live results, limit feedback, formulas, an annotated schematic, and a controllable motion preview.
+
+## Material library
+
+Four representative presets are included. Users can add their own named materials with Young's modulus, allowable stress, Poisson's ratio, density, and a specification/source note. Custom materials are stored in browser `localStorage`; they remain on that browser and device and are not uploaded.
+
+Material and stress values are starting points only. Verify the exact grade, temper, product form, temperature, fatigue requirement, and design allowables for every real design.
 
 ## Run locally
 
-Open `index.html` directly in a browser, or serve the folder with any static file server.
+Open `index.html` directly, or serve the folder:
 
 ```sh
 python3 -m http.server 8080
@@ -24,8 +28,14 @@ python3 -m http.server 8080
 
 Then open `http://localhost:8080`.
 
+## Test
+
+```sh
+npm test
+```
+
+The test suite independently checks the core equations for all five mechanism modes.
+
 ## Scope and limitations
 
-This is an early-stage sizing model for ideal prismatic leaves and a rigid moving body. Critical designs still require checks for fatigue, stress concentration, buckling, tolerances, dynamics, joint compliance, manufacturing effects, and overconstraint.
-
-The Octave input named `v` is omitted because it is unused by the model and is labeled as Poisson's ratio while carrying pressure units.
+These analytical models support concept design, not certification. Critical designs require separate checks for fatigue, stress concentration, buckling stability, manufacturing and assembly tolerances, dynamics, material variability, joint compliance, overconstraint, and failure consequences. Zero-stiffness mechanisms are particularly sensitive to leaf thickness and assembly state.

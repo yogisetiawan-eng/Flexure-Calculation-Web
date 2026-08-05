@@ -1,194 +1,186 @@
-const presets = {
-  stainless: { E: 200, yield: 965 },
-  titanium: { E: 114, yield: 880 },
-  aluminum: { E: 71.7, yield: 503 },
-  peek: { E: 3.6, yield: 100 },
+const JPE = "https://www.jpe-innovations.com/precision-point/";
+const BUILTIN_MATERIALS = {
+  stainless: { name: "Spring stainless steel", E: 200, yield: 965, poisson: 0.29, density: 8000, spec: "Representative spring-grade values; verify the chosen grade and heat treatment." },
+  titanium: { name: "Titanium Ti-6Al-4V", E: 114, yield: 880, poisson: 0.34, density: 4430, spec: "Representative annealed values; verify product form and condition." },
+  aluminum: { name: "Aluminum 7075-T6", E: 71.7, yield: 503, poisson: 0.33, density: 2810, spec: "Representative T6 values; flexure fatigue requires separate verification." },
+  peek: { name: "PEEK", E: 3.6, yield: 100, poisson: 0.38, density: 1320, spec: "Strongly grade-, temperature-, and time-dependent." },
 };
 
-const defaults = { preset: "stainless", E: 200, yield: 965, L: 60, b: 10, t: 1.2, ux: 4 };
-
-const elements = {
-  form: document.querySelector("#calculator-form"),
-  preset: document.querySelector("#material-preset"),
-  E: document.querySelector("#youngs-modulus"),
-  yield: document.querySelector("#yield-strength"),
-  L: document.querySelector("#length"),
-  b: document.querySelector("#width"),
-  t: document.querySelector("#thickness"),
-  ux: document.querySelector("#travel"),
-  reset: document.querySelector("#reset-button"),
-  error: document.querySelector("#input-error"),
-  status: document.querySelector("#status-badge"),
-  warning: document.querySelector("#warning-card"),
-  force: document.querySelector("#force-value"),
-  forceNote: document.querySelector("#force-note"),
-  fill: document.querySelector("#travel-fill"),
-  canvas: document.querySelector("#force-chart"),
-  outputs: {
-    Cx: document.querySelector("#cx-value"),
-    Cy: document.querySelector("#cy-value"),
-    Cz: document.querySelector("#cz-value"),
-    uz: document.querySelector("#uz-value"),
-    maxUx: document.querySelector("#max-travel-value"),
-    maxF: document.querySelector("#max-force-value"),
-    stress: document.querySelector("#stress-value"),
-    utilization: document.querySelector("#utilization-value"),
-    ratio: document.querySelector("#ratio-value"),
+const field = (id, label, symbol, unit, value, factor = 1, options = {}) => ({ id, label, symbol, unit, value, factor, ...options });
+const TYPES = {
+  parallel: {
+    name: "Parallel leaf guidance", short: "Linear motion · baseline", reference: `${JPE}2-leaf-springs-parallel/`,
+    description: "Two identical prismatic leaves and a rigid moving body. The model omits fatigue, tolerances, stress concentrations, buckling, dynamics, and joint compliance.",
+    fields: [field("L", "Leaf length", "L", "mm", 60, 1e-3), field("b", "Leaf width", "b", "mm", 10, 1e-3), field("t", "Leaf thickness", "t", "mm", 1.2, 1e-3), field("travel", "Requested travel", "uₓ", "mm", 4, 1e-3, { min: 0 })],
+    formulas: [["Drive stiffness", "Cₓ = 24EI/L³"], ["Parasitic shift", "u_z = 3uₓ²/(5L)"], ["Travel limit", "uₓ,max = L²σ/(3Et)"]],
+  },
+  crossPivot: {
+    name: "Reference cross-spring pivot", short: "Angular motion · a = 0.5", reference: `${JPE}cross-spring-pivot/`,
+    description: "This calculator uses JPE's reference two-leaf geometry at a = 0.5, where b is the width of each leaf. Classical double-symmetric, Haberland, and zero-rolling-radius variants use configuration factors that are not interchangeable with this result.",
+    fields: [field("L", "Leaf length", "L", "mm", 50, 1e-3), field("b", "Width of each leaf", "w", "mm", 10, 1e-3), field("t", "Leaf thickness", "t", "mm", 0.5, 1e-3), field("angle", "Requested angle", "θ", "deg", 5, Math.PI / 180, { min: 0 })],
+    formulas: [["Angular stiffness", "Kz = 8(1−3a+3a²)EI/L"], ["Buckle load", "Fb = 8π²EI/L²"], ["Angle limit", "θmax = 2σL/(Et)"]],
+  },
+  tangential: {
+    name: "3 tangential folded leaves", short: "Radial motion · 120° array", reference: `${JPE}3-parallel-tangential-folded-leaf-springs/`,
+    description: "Three identical folded leaves are placed 120° apart. Their angular stiffness variation cancels in the combined radial stiffness; the travel limit is JPE's unidirectional limit.",
+    fields: [field("L", "Half folded length", "L", "mm", 35, 1e-3), field("b", "Leaf width", "b", "mm", 8, 1e-3), field("t", "Leaf thickness", "t", "mm", 0.5, 1e-3), field("radius", "Mounting radius", "r", "mm", 30, 1e-3), field("travel", "Requested radial travel", "δ", "mm", 1, 1e-3, { min: 0 })],
+    formulas: [["Radial stiffness", "Cradial = 45EI/(2L³)"], ["Axial stiffness", "Caxial = 3Cz1"], ["Stroke limit", "δuni ≤ 0.42σL²/(Et)"]],
+  },
+  zeroStiffness: {
+    name: "Zero-stiffness guidance", short: "Tunable positive + negative stiffness", reference: `${JPE}zero-stiffness-linear-guidance/`,
+    description: "A buckled negative-stiffness leaf compensates a parallel guidance. This version assumes the same selected material for positive and negative leaves. It is highly sensitive to thickness, tolerances, assembly, and buckling state; treat the result as a tuning target.",
+    fields: [field("Lp", "Guidance length", "Lₚ", "mm", 60, 1e-3), field("bp", "Guidance width", "wₚ", "mm", 10, 1e-3), field("tp", "Guidance thickness", "tₚ", "mm", 1, 1e-3), field("Ln", "Buckled leaf length", "Lₙ", "mm", 45, 1e-3), field("bn", "Buckled leaf width", "wₙ", "mm", 10, 1e-3), field("tn", "Buckled leaf thickness", "tₙ", "mm", 0.611, 1e-3), field("buckleDistance", "Axial buckle distance", "u_z", "mm", 1.5, 1e-3), field("travel", "Requested travel", "uₓ", "mm", 1, 1e-3, { min: 0 })],
+    formulas: [["Resultant stiffness", "Cₓ = 24EIp/Lp³ − 44.4EIn/Ln³"], ["Parasitic shift", "z = 3uₓ²/(5Lp)"], ["Working range", "−uₓ,max/2 < uₓ < uₓ,max/2"]],
+  },
+  staticBalance: {
+    name: "Static balancing", short: "Gravity compensation · spring sizing", reference: `${JPE}static-balancing/`, noMaterial: true,
+    description: "A cable-and-spring mechanism balances a rotating mass when mgl = car. The ideal energy model neglects friction, cable elasticity, spring mass, and geometric interference.",
+    fields: [field("mass", "Moving mass", "m", "kg", 2), field("gravity", "Gravity", "g", "m/s²", 9.80665), field("armLength", "Center-of-mass arm", "l", "mm", 150, 1e-3), field("springStiffness", "Spring stiffness", "c", "N/m", 490.333), field("anchor", "Anchor distance", "a", "mm", 100, 1e-3), field("radius", "Pulley / crank radius", "r", "mm", 60, 1e-3), field("angle", "Operating angle", "θ", "deg", 30, Math.PI / 180, { min: -360, max: 360 })],
+    formulas: [["Balance condition", "mgl = car"], ["Spring length", "Δs² = a²+r²−2ar sinθ"], ["Residual torque", "T = (mgl−car) cosθ"]],
   },
 };
 
-function readInputs() {
-  // Conversions to SI: GPa → Pa and mm → m.
-  return {
-    E: Number(elements.E.value) * 1e9,
-    yieldStrength: Number(elements.yield.value) * 1e6,
-    L: Number(elements.L.value) * 1e-3,
-    b: Number(elements.b.value) * 1e-3,
-    t: Number(elements.t.value) * 1e-3,
-    ux: Number(elements.ux.value) * 1e-3,
-  };
+let currentType = "parallel";
+let animationFrame = 0;
+let animationStart = 0;
+let editingMaterialId = null;
+const $ = (selector) => document.querySelector(selector);
+const el = {
+  picker: $("#type-picker"), materialFields: $("#material-fields"), preset: $("#material-preset"), materialSpec: $("#material-spec-preview"), E: $("#youngs-modulus"), yield: $("#yield-strength"), poisson: $("#poisson"), density: $("#density"),
+  inputs: $("#dynamic-inputs"), error: $("#input-error"), status: $("#status-badge"), metrics: $("#metrics-grid"), primaryLabel: $("#primary-label"), primary: $("#primary-value"), primaryNote: $("#primary-note"), fill: $("#limit-fill"), warning: $("#warning-card"),
+  layer: $("#schematic-layer"), slider: $("#motion-slider"), motionOutput: $("#motion-output"), play: $("#play-motion"), reset: $("#reset-button"), inputHeading: $("#input-heading"), resultHeading: $("#result-heading"), methodCopy: $("#method-copy"), reference: $("#reference-link"), formulas: $("#formula-list"),
+  dialog: $("#material-dialog"), materialForm: $("#material-form"), newMaterial: $("#new-material"), deleteMaterial: $("#delete-material"),
+};
+
+function loadCustomMaterials() { try { return JSON.parse(localStorage.getItem("flexure-materials-v1")) || {}; } catch { return {}; } }
+function saveCustomMaterials(materials) { localStorage.setItem("flexure-materials-v1", JSON.stringify(materials)); }
+function allMaterials() { return { ...BUILTIN_MATERIALS, ...loadCustomMaterials() }; }
+function refreshMaterialOptions(selected = el.preset.value || "stainless") {
+  const custom = loadCustomMaterials();
+  el.preset.innerHTML = `${Object.entries(BUILTIN_MATERIALS).map(([id, m]) => `<option value="${id}">${m.name}</option>`).join("")}<optgroup label="My materials">${Object.entries(custom).map(([id, m]) => `<option value="${id}">${escapeHtml(m.name)}</option>`).join("")}</optgroup>`;
+  el.preset.value = allMaterials()[selected] ? selected : "stainless";
+  applyMaterial(el.preset.value);
+}
+function escapeHtml(value) { return String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function applyMaterial(id) {
+  const m = allMaterials()[id]; if (!m) return;
+  el.E.value = m.E; el.yield.value = m.yield; el.poisson.value = m.poisson; el.density.value = m.density;
+  el.preset.title = m.spec || ""; el.materialSpec.textContent = m.spec || "No specification note saved."; el.deleteMaterial.hidden = !id.startsWith("user-"); render();
 }
 
-function isValid(values) {
-  return Object.values(values).every(Number.isFinite)
-    && values.E > 0 && values.yieldStrength > 0 && values.L > 0
-    && values.b > 0 && values.t > 0 && values.ux >= 0;
+function renderTypePicker() {
+  el.picker.innerHTML = Object.entries(TYPES).map(([id, type]) => `<button class="type-card ${id === currentType ? "active" : ""}" data-type="${id}" type="button" aria-pressed="${id === currentType}"><span>${type.name}</span><small>${type.short}</small></button>`).join("");
+}
+function buildInputs() {
+  const type = TYPES[currentType];
+  el.inputs.innerHTML = type.fields.map((f) => `<label class="field"><span>${f.label} <em>${f.symbol}</em></span><span class="input-with-unit"><input id="field-${f.id}" data-field="${f.id}" type="number" min="${f.min ?? 0.000001}" ${f.max == null ? "" : `max="${f.max}"`} step="any" value="${f.value}" required><b>${f.unit}</b></span></label>`).join("");
+  el.materialFields.hidden = Boolean(type.noMaterial);
+  el.inputHeading.textContent = type.name;
+  el.resultHeading.textContent = "Calculated response";
+  el.methodCopy.textContent = type.description;
+  el.reference.href = type.reference;
+  el.formulas.innerHTML = type.formulas.map(([name, formula]) => `<div><span>${name}</span><code>${formula}</code></div>`).join("");
+  el.slider.value = 0; updateMotionOutput();
 }
 
-function formatEngineering(value, unit) {
+function readValues() {
+  const type = TYPES[currentType];
+  const values = {};
+  type.fields.forEach((f) => { values[f.id] = Number($(`#field-${f.id}`).value) * f.factor; });
+  if (!type.noMaterial) Object.assign(values, { E: Number(el.E.value) * 1e9, yieldStrength: Number(el.yield.value) * 1e6, poisson: Number(el.poisson.value), density: Number(el.density.value) });
+  return values;
+}
+function isValid(values) { return Object.values(values).every((v) => Number.isFinite(v)) && Object.entries(values).every(([key, value]) => ["angle", "travel", "density", "poisson"].includes(key) ? value >= 0 : value > 0); }
+function number(value, digits = 3) { return Number(value).toLocaleString(undefined, { maximumFractionDigits: digits }); }
+function eng(value, unit) {
   if (!Number.isFinite(value)) return "—";
-  const abs = Math.abs(value);
-  const scales = [
-    { min: 1e9, factor: 1e9, prefix: "G" },
-    { min: 1e6, factor: 1e6, prefix: "M" },
-    { min: 1e3, factor: 1e3, prefix: "k" },
-  ];
-  const scale = scales.find((candidate) => abs >= candidate.min);
-  if (scale) return `${(value / scale.factor).toLocaleString(undefined, { maximumFractionDigits: 3 })} ${scale.prefix}${unit}`;
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: abs < 10 ? 3 : 2 })} ${unit}`;
+  const abs = Math.abs(value); const scales = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1e-3, "m"], [1e-6, "µ"]];
+  const scale = scales.find(([limit]) => (abs >= limit && limit >= 1) || (abs > 0 && abs < 1 && abs >= limit && limit < 1));
+  return `${number(scale ? value / scale[0] : value, 3)} ${scale ? scale[1] : ""}${unit}`;
 }
+const mm = (m, d = 3) => `${number(m * 1e3, d)} mm`;
+const deg = (rad) => `${number(rad * 180 / Math.PI, 3)}°`;
+const pct = (v) => `${number(v * 100, 1)}%`;
 
-function formatMillimetres(metres, precision = 3) {
-  return `${(metres * 1e3).toLocaleString(undefined, { maximumFractionDigits: precision })} mm`;
-}
-
-function clearResults() {
-  elements.error.hidden = false;
-  elements.force.textContent = "—";
-  elements.forceNote.textContent = "Enter valid dimensions to calculate.";
-  Object.values(elements.outputs).forEach((output) => { output.textContent = "—"; });
-  elements.fill.style.width = "0%";
-  elements.warning.hidden = true;
-  drawChart(null);
+function viewModel(result, values) {
+  const views = {
+    parallel: { label: "Force at requested travel", primary: eng(result.force, "N"), note: `${mm(values.travel)} requested · ${mm(result.maxTravel)} allowable`, utilization: result.utilization, metrics: [["Drive stiffness", eng(result.driveStiffness, "N/m"), "Cₓ"], ["Lateral stiffness", eng(result.lateralStiffness, "N/m"), "Cᵧ"], ["Longitudinal stiffness", eng(result.longitudinalStiffness, "N/m"), "Cz"], ["Parasitic shortening", mm(result.parasitic, 4), "uz"], ["Allowable travel", mm(result.maxTravel), "stress limit"], ["Allowable force", eng(result.maxForce, "N"), "Cₓ × allowable travel"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)], ["Cz / Cₓ ratio", `${number(result.stiffnessRatio, 0)}×`, "guidance ratio"]], warning: "Requested travel exceeds the entered allowable stress." },
+    crossPivot: { label: "Moment at requested angle", primary: eng(result.moment, "N·m"), note: `${deg(values.angle)} requested · ${deg(result.maxAngle)} allowable`, utilization: result.utilization, metrics: [["Rotational stiffness", eng(result.rotationalStiffness, "N·m/rad"), "Kz"], ["Maximum angle", deg(result.maxAngle), "stress limit"], ["Radial buckle load", eng(result.buckleLoad, "N"), "reference load"], ["Rolling radius", mm(result.rollingRadius), "ρ at a = 0.5"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Requested angle exceeds the analytical stress limit." },
+    tangential: { label: "Radial force at requested travel", primary: eng(result.force, "N"), note: `${mm(values.travel)} requested · ${mm(result.maxTravel)} unidirectional limit`, utilization: result.utilization, metrics: [["Radial stiffness", eng(result.radialStiffness, "N/m"), "combined"], ["Axial stiffness", eng(result.axialStiffness, "N/m"), "combined"], ["Tilt stiffness", eng(result.tiltStiffness, "N·m/rad"), "Kx = Ky"], ["Yaw stiffness", eng(result.yawStiffness, "N·m/rad"), "Kz"], ["Allowable stroke", mm(result.maxTravel), "JPE limit"], ["Calculated stress", `${number(result.stress / 1e6, 1)} MPa`, pct(result.utilization)]], warning: "Requested travel exceeds the unidirectional stroke limit." },
+    zeroStiffness: { label: "Net force at requested travel", primary: eng(result.force, "N"), note: `Net stiffness ${eng(result.resultantStiffness, "N/m")} · target is within ±5% of positive stiffness`, utilization: result.utilization, safe: result.utilization <= 1 && Math.abs(result.resultantStiffness / result.positiveStiffness) <= 0.05 && result.maxExternalLoad > 0, metrics: [["Positive stiffness", eng(result.positiveStiffness, "N/m"), "parallel guide"], ["Negative stiffness", eng(result.negativeStiffness, "N/m"), "buckled leaf"], ["Resultant stiffness", eng(result.resultantStiffness, "N/m"), `${pct(result.resultantStiffness / result.positiveStiffness)} of positive`], ["Working half-range", `±${mm(result.halfRange)}`, "empirical"], ["External load limit", eng(result.maxExternalLoad, "N"), "must be positive"], ["Parasitic shift", mm(result.parasitic, 4), "guidance" ]], warning: "Design is outside its travel range, more than 5% away from zero stiffness, or has no positive external-load margin." },
+    staticBalance: { label: "Residual torque at this angle", primary: eng(result.residualTorque, "N·m"), note: `${pct(result.balanceError)} spring mismatch · zero is ideally balanced`, utilization: Math.min(Math.abs(result.balanceError), 1), safe: Math.abs(result.balanceError) <= 0.01, metrics: [["Required spring stiffness", eng(result.requiredStiffness, "N/m"), "for exact balance"], ["Balance error", pct(result.balanceError), "spring vs gravity"], ["Spring length", mm(result.extension), "at angle"], ["Gravity energy", eng(result.gravityEnergy, "J"), "Um"], ["Spring energy", eng(result.springEnergy, "J"), "Us"], ["Total energy", eng(result.totalEnergy, "J"), "should remain constant"]], warning: "Spring and gravity coefficients differ by more than 1%; residual torque remains." },
+  };
+  return views[currentType];
 }
 
 function render() {
-  const values = readInputs();
-  if (!isValid(values)) return clearResults();
-
-  elements.error.hidden = true;
-  const result = window.FlexureModel.calculate(values);
-  const isOverLimit = result.utilization > 1;
-  elements.status.textContent = isOverLimit ? "Over stress limit" : "Within limit";
-  elements.status.className = `status-badge ${isOverLimit ? "danger" : "safe"}`;
-  elements.warning.hidden = !isOverLimit;
-  elements.force.textContent = formatEngineering(result.force, "N");
-  elements.forceNote.textContent = `${formatMillimetres(values.ux)} requested · ${formatMillimetres(result.maxUx)} allowable at entered stress`;
-  elements.fill.style.width = `${Math.min(result.utilization * 100, 100)}%`;
-  elements.outputs.Cx.textContent = formatEngineering(result.Cx, "N/m");
-  elements.outputs.Cy.textContent = formatEngineering(result.Cy, "N/m");
-  elements.outputs.Cz.textContent = formatEngineering(result.Cz, "N/m");
-  elements.outputs.uz.textContent = formatMillimetres(result.uz, 4);
-  elements.outputs.maxUx.textContent = formatMillimetres(result.maxUx);
-  elements.outputs.maxF.textContent = formatEngineering(result.maxF, "N");
-  elements.outputs.stress.textContent = `${(result.stress / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} MPa`;
-  elements.outputs.utilization.textContent = `${(result.utilization * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
-  elements.outputs.ratio.textContent = `${result.ratio.toLocaleString(undefined, { maximumFractionDigits: 0 })}×`;
-  drawChart({ ...result, requestedUx: values.ux });
+  let values, result;
+  try { values = readValues(); if (!isValid(values)) throw new Error(); result = window.FlexureModel.calculate(currentType, values); if (!Object.values(result).every(Number.isFinite)) throw new Error(); } catch { el.error.hidden = false; el.primary.textContent = "—"; el.metrics.innerHTML = ""; return; }
+  el.error.hidden = true;
+  const view = viewModel(result, values); const safe = view.safe ?? view.utilization <= 1;
+  el.primaryLabel.textContent = view.label; el.primary.textContent = view.primary; el.primaryNote.textContent = view.note;
+  el.fill.style.width = `${Math.min(Math.abs(view.utilization) * 100, 100)}%`;
+  const statusText = currentType === "staticBalance"
+    ? (safe ? "Balanced" : "Needs tuning")
+    : currentType === "zeroStiffness"
+      ? (safe ? "Tuned & in range" : "Needs tuning")
+      : (safe ? "Within limit" : "Over limit");
+  el.status.textContent = statusText;
+  el.status.className = `status-badge ${safe ? "safe" : "danger"}`;
+  el.warning.hidden = safe; el.warning.textContent = view.warning;
+  el.metrics.innerHTML = view.metrics.map(([label, value, note]) => `<article class="metric"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join("");
+  drawSchematic(values);
 }
 
-function drawChart(data) {
-  const canvas = elements.canvas;
-  const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.max(Math.round(rect.width * dpr), 1);
-  canvas.height = Math.max(Math.round(rect.height * dpr), 1);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-  const w = rect.width;
-  const h = rect.height;
-  ctx.clearRect(0, 0, w, h);
-
-  const pad = { top: 16, right: 18, bottom: 32, left: 48 };
-  const plotW = w - pad.left - pad.right;
-  const plotH = h - pad.top - pad.bottom;
-  ctx.font = "10px Inter, system-ui, sans-serif";
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "#343c37";
-  ctx.fillStyle = "#89928b";
-  for (let i = 0; i <= 4; i += 1) {
-    const y = pad.top + (plotH * i / 4);
-    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
-  }
-  ctx.fillText("Travel (mm)", w - 76, h - 7);
-  ctx.save(); ctx.translate(12, pad.top + 54); ctx.rotate(-Math.PI / 2); ctx.fillText("Force (N)", 0, 0); ctx.restore();
-  if (!data) return;
-
-  const maxX = Math.max(data.maxUx, data.requestedUx, 0.001) * 1.15;
-  const maxY = data.Cx * maxX;
-  const point = (ux, force) => ({
-    x: pad.left + (ux / maxX) * plotW,
-    y: pad.top + plotH - (force / maxY) * plotH,
-  });
-
-  ctx.strokeStyle = "#d8ff4f";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  const origin = point(0, 0);
-  const end = point(maxX, maxY);
-  ctx.moveTo(origin.x, origin.y); ctx.lineTo(end.x, end.y); ctx.stroke();
-
-  const points = [
-    { p: point(data.maxUx, data.maxF), color: "#d8ff4f", label: "Allowable" },
-    { p: point(data.requestedUx, data.force), color: "#f4f7ee", label: "Requested" },
-  ];
-  points.forEach(({ p, color, label }) => {
-    ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#a8b0a2";
-    ctx.fillText(label, Math.min(p.x + 8, w - 66), Math.max(p.y - 9, 12));
-  });
-
-  ctx.fillStyle = "#89928b";
-  ctx.fillText("0", pad.left - 3, h - 12);
-  ctx.fillText(`${(maxX * 1e3).toFixed(1)}`, w - pad.right - 18, h - 12);
-  ctx.fillText(`${maxY.toFixed(maxY < 10 ? 2 : 0)}`, 5, pad.top + 4);
+function drawSchematic(v) {
+  const p = Number(el.slider.value) / 100;
+  const label = (x, y, text) => `<text class="dim-label" x="${x}" y="${y}">${text}</text>`;
+  const rotatePoint = (x, y, degrees, cx = 555, cy = 165) => {
+    const angle = degrees * Math.PI / 180;
+    return [cx + (x - cx) * Math.cos(angle) - (y - cy) * Math.sin(angle), cy + (x - cx) * Math.sin(angle) + (y - cy) * Math.cos(angle)];
+  };
+  const foldedLeaves = (dx, dy) => [0, 120, 240].map((degrees) => {
+    const angle = degrees * Math.PI / 180;
+    const sx = 360 + dx + 55 * Math.cos(angle); const sy = 165 + dy + 55 * Math.sin(angle);
+    const ex = 360 + 128 * Math.cos(angle); const ey = 165 + 128 * Math.sin(angle);
+    const normalX = -Math.sin(angle) * 16; const normalY = Math.cos(angle) * 16;
+    const mx = (sx + ex) / 2; const my = (sy + ey) / 2;
+    return `<path class="leaf-thin" d="M${sx} ${sy} L${mx + normalX} ${my + normalY} L${mx - normalX} ${my - normalY} L${ex} ${ey}"/>`;
+  }).join("");
+  const drawings = {
+    parallel: () => { const dx = p * 70; const leafWidth = Math.max(3, Math.min(10, 3 + v.t * 2500)); return `<rect class="fixed" x="50" y="55" width="65" height="220" rx="10"/><path class="leaf" style="stroke-width:${leafWidth}" d="M115 100 C260 ${100 + p * 13} 410 ${100 + p * 13} ${535 + dx} 100"/><path class="leaf" style="stroke-width:${leafWidth}" d="M115 230 C260 ${230 + p * 13} 410 ${230 + p * 13} ${535 + dx} 230"/><g class="motion-group" transform="translate(${dx} 0)"><rect class="moving" x="535" y="70" width="80" height="190" rx="12"/></g><path class="dimension" d="M140 295H515"/>${label(315,315,`L = ${number(v.L*1e3)} mm`)}${label(235,82,`b × t = ${number(v.b*1e3)} × ${number(v.t*1e3)} mm`)}${label(520,48,`uₓ = ${number(p*v.travel*1e3,2)} mm`)}`; },
+    crossPivot: () => { const rotation = p * v.angle * 180 / Math.PI; const endA = rotatePoint(540,240,rotation); const endB = rotatePoint(540,90,rotation); return `<rect class="fixed" x="70" y="60" width="82" height="210" rx="12"/><path class="leaf" d="M150 90L${endA[0]} ${endA[1]}"/><path class="leaf" d="M150 240L${endB[0]} ${endB[1]}"/><g transform="rotate(${rotation} 555 165)"><rect class="moving" x="530" y="60" width="70" height="210" rx="12"/></g><circle cx="345" cy="165" r="7" fill="#d8ff4f"/>${label(270,300,`L = ${number(v.L*1e3)} mm`)}${label(285,150,"a = 0.5L")}${label(500,45,`θ = ${number(p*v.angle*180/Math.PI,2)}°`)}`; },
+    tangential: () => { const dx = p * 28; const dy = p * 10; return `<circle class="fixed" cx="360" cy="165" r="128"/>${foldedLeaves(dx,dy)}<circle class="moving" cx="${360+dx}" cy="${165+dy}" r="55"/><path class="dimension" d="M360 165H482"/>${label(390,153,`r = ${number(v.radius*1e3)} mm`)}${label(275,320,`L = ${number(v.L*1e3)} mm · δ = ${number(p*v.travel*1e3,2)} mm`)}`; },
+    zeroStiffness: () => { const dx = p * 65; return `<rect class="fixed" x="45" y="55" width="70" height="220" rx="10"/><path class="leaf" d="M115 90 C260 ${90+p*10} 410 ${90+p*10} ${535+dx} 90"/><path class="leaf" d="M115 240 C260 ${240+p*10} 410 ${240+p*10} ${535+dx} 240"/><path class="negative" d="M325 165 C390 ${115-p*20} 470 ${215+p*20} ${535+dx} 165"/><g transform="translate(${dx} 0)"><rect class="moving" x="535" y="65" width="80" height="200" rx="12"/></g>${label(155,75,`positive tₚ = ${number(v.tp*1e3)} mm`)}${label(335,105,`buckled tₙ = ${number(v.tn*1e3)} mm`)}${label(520,45,`uₓ = ${number(p*v.travel*1e3,2)} mm`)}`; },
+    staticBalance: () => { const a = -30 + p*85; return `<line class="fixed" x1="120" y1="70" x2="120" y2="275"/><circle class="fixed" cx="360" cy="170" r="18"/><g transform="rotate(${a} 360 170)"><path class="leaf-thin" d="M360 170H555"/><circle class="moving" cx="555" cy="170" r="30"/>${label(440,155,`l = ${number(v.armLength*1e3)} mm`)}</g><path class="negative" d="M120 90L245 90L360 170"/>${label(135,75,`spring c = ${number(v.springStiffness)} N/m`)}${label(370,205,`θ preview ${number(p*100,0)}%`)}`; },
+  };
+  el.layer.innerHTML = drawings[currentType](); updateMotionOutput();
 }
+function updateMotionOutput() { el.motionOutput.value = `${el.slider.value}%`; }
+function stopAnimation() { cancelAnimationFrame(animationFrame); animationFrame = 0; el.play.textContent = "▶ Play motion"; el.play.setAttribute("aria-pressed", "false"); }
+function animate(time) { if (!animationStart) animationStart = time; el.slider.value = Math.round(Math.sin((time - animationStart) / 850) * 100); drawSchematic(readValues()); animationFrame = requestAnimationFrame(animate); }
 
-elements.form.addEventListener("input", (event) => {
-  if (event.target !== elements.preset && [elements.E, elements.yield].includes(event.target)) elements.preset.value = "custom";
-  render();
+el.picker.addEventListener("click", (event) => { const button = event.target.closest("[data-type]"); if (!button) return; stopAnimation(); currentType = button.dataset.type; renderTypePicker(); buildInputs(); render(); });
+el.inputs.addEventListener("input", render); [el.E, el.yield, el.poisson, el.density].forEach((input) => input.addEventListener("input", render));
+el.preset.addEventListener("change", () => applyMaterial(el.preset.value));
+el.slider.addEventListener("input", () => { stopAnimation(); render(); });
+el.play.addEventListener("click", () => { if (animationFrame) return stopAnimation(); animationStart = 0; el.play.textContent = "■ Stop motion"; el.play.setAttribute("aria-pressed", "true"); animationFrame = requestAnimationFrame(animate); });
+el.reset.addEventListener("click", () => { stopAnimation(); buildInputs(); applyMaterial(el.preset.value); render(); });
+el.newMaterial.addEventListener("click", () => {
+  editingMaterialId = el.preset.value.startsWith("user-") ? el.preset.value : null;
+  const material = editingMaterialId ? allMaterials()[editingMaterialId] : { name: "", E: el.E.value, yield: el.yield.value, poisson: el.poisson.value, density: el.density.value, spec: "" };
+  $("#material-name").value = material.name; $("#material-E").value = material.E; $("#material-yield").value = material.yield; $("#material-poisson").value = material.poisson; $("#material-density").value = material.density; $("#material-spec").value = material.spec || "";
+  $("#save-material").textContent = editingMaterialId ? "Update material" : "Save material";
+  el.dialog.showModal();
 });
-
-elements.preset.addEventListener("change", () => {
-  const preset = presets[elements.preset.value];
-  if (preset) {
-    elements.E.value = preset.E;
-    elements.yield.value = preset.yield;
-  }
-  render();
+el.materialForm.addEventListener("submit", (event) => {
+  if (event.submitter?.value === "cancel") return;
+  event.preventDefault();
+  const material = { name: $("#material-name").value.trim(), E: Number($("#material-E").value), yield: Number($("#material-yield").value), poisson: Number($("#material-poisson").value), density: Number($("#material-density").value), spec: $("#material-spec").value.trim() };
+  if (!material.name || ![material.E, material.yield, material.poisson, material.density].every(Number.isFinite)) return;
+  const id = editingMaterialId || `user-${Date.now()}`; const materials = loadCustomMaterials(); materials[id] = material; saveCustomMaterials(materials); refreshMaterialOptions(id); editingMaterialId = null; el.materialForm.reset(); el.dialog.close();
 });
+el.deleteMaterial.addEventListener("click", () => { const id = el.preset.value; if (!id.startsWith("user-")) return; const materials = loadCustomMaterials(); delete materials[id]; saveCustomMaterials(materials); refreshMaterialOptions("stainless"); });
+window.addEventListener("resize", render);
 
-elements.reset.addEventListener("click", () => {
-  elements.preset.value = defaults.preset;
-  elements.E.value = defaults.E;
-  elements.yield.value = defaults.yield;
-  elements.L.value = defaults.L;
-  elements.b.value = defaults.b;
-  elements.t.value = defaults.t;
-  elements.ux.value = defaults.ux;
-  render();
-});
-
-window.addEventListener("resize", () => render());
-render();
+refreshMaterialOptions(); renderTypePicker(); buildInputs(); render();

@@ -1,214 +1,117 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Calculate stiffness, parasitic motion, stress, travel and force for two parallel leaf springs."
-    />
-    <title>Parallel Flexure Calculator</title>
-    <link rel="stylesheet" href="styles.css" />
-    <script src="calculator-core.js" defer></script>
-    <script src="app.js" defer></script>
-  </head>
-  <body>
-    <header class="site-header">
-      <a class="brand" href="#top" aria-label="Parallel Flexure Calculator home">
-        <span class="brand-mark" aria-hidden="true">PF</span>
-        <span>Parallel Flexure</span>
-      </a>
-      <a class="header-link" href="#method">Method &amp; formulas</a>
-    </header>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive flexure and precision mechanism calculator based on JPE Precision Point equations.">
+  <title>Flexure Design Studio</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="calculator-core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top"><span class="brand-mark">FX</span><span>Flexure Studio</span></a>
+    <a class="header-link" href="#method">Model notes</a>
+  </header>
 
-    <main id="top">
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">2 leaf springs · parallel guidance</p>
-          <h1>Design a flexure with confidence.</h1>
-          <p class="hero-intro">
-            Explore stiffness, parasitic shortening, stress, allowable travel,
-            and force in real time—using the JPE parallel leaf-spring model.
-          </p>
-          <div class="hero-pills" aria-label="Calculator qualities">
-            <span>SI equations</span><span>Live results</span><span>No data uploaded</span>
-          </div>
+  <main id="top">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Precision mechanism workbench</p>
+        <h1>See the geometry.<br>Size the motion.</h1>
+        <p class="hero-intro">Choose a mechanism, tune its material and dimensions, then inspect its response with a live, labeled motion preview.</p>
+      </div>
+      <div class="type-picker" id="type-picker" aria-label="Mechanism type"></div>
+    </section>
+
+    <section class="workspace" aria-label="Flexure calculator">
+      <aside class="input-panel">
+        <div class="panel-heading">
+          <div><p class="step">01</p><h2 id="input-heading">Configure</h2></div>
+          <button id="reset-button" class="text-button" type="button">Reset</button>
         </div>
 
-        <figure class="flexure-figure" aria-labelledby="schematic-caption">
-          <svg viewBox="0 0 620 310" role="img" aria-labelledby="schematic-title schematic-desc">
-            <title id="schematic-title">Two parallel leaf spring flexure</title>
-            <desc id="schematic-desc">A moving body connected to a fixed body by two horizontal parallel leaf springs, with x displacement and z shortening indicated.</desc>
-            <defs>
-              <linearGradient id="plate-fill" x1="0" x2="1">
-                <stop offset="0" stop-color="#d8ff4f" />
-                <stop offset="1" stop-color="#b9ec2d" />
-              </linearGradient>
-              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
-                <path d="M0,0 L9,4.5 L0,9 Z" fill="#d8ff4f" />
-              </marker>
-            </defs>
-            <rect x="52" y="46" width="64" height="218" rx="12" class="fixed-block" />
-            <path d="M116 88 C240 88 335 88 480 88" class="leaf" />
-            <path d="M116 222 C240 222 335 222 480 222" class="leaf" />
-            <rect x="480" y="56" width="82" height="198" rx="14" fill="url(#plate-fill)" />
-            <line x1="156" y1="274" x2="446" y2="274" class="dimension" />
-            <line x1="156" y1="265" x2="156" y2="283" class="tick" />
-            <line x1="446" y1="265" x2="446" y2="283" class="tick" />
-            <text x="293" y="300" class="svg-label">L</text>
-            <line x1="520" y1="34" x2="585" y2="34" class="motion-arrow" marker-end="url(#arrow)" />
-            <text x="536" y="23" class="svg-label accent">uₓ</text>
-            <line x1="585" y1="102" x2="585" y2="151" class="shortening-arrow" marker-end="url(#arrow)" />
-            <text x="594" y="132" class="svg-label muted">u_z</text>
-            <text x="58" y="36" class="svg-caption">FIXED</text>
-            <text x="474" y="278" class="svg-caption">MOVING BODY</text>
+        <fieldset id="material-fields">
+          <legend>Material</legend>
+          <label class="field field-wide"><span>Material library</span><select id="material-preset"></select></label>
+          <div class="material-actions field-wide">
+            <button id="new-material" class="secondary-button" type="button">+ Add / edit material</button>
+            <button id="delete-material" class="text-button danger-text" type="button">Delete custom</button>
+          </div>
+          <p id="material-spec-preview" class="storage-note field-wide"></p>
+          <label class="field"><span>Young's modulus <em>E</em></span><span class="input-with-unit"><input id="youngs-modulus" type="number" min="0.001" step="any"><b>GPa</b></span></label>
+          <label class="field"><span>Allowable stress <em>σ</em></span><span class="input-with-unit"><input id="yield-strength" type="number" min="0.001" step="any"><b>MPa</b></span></label>
+          <label class="field"><span>Poisson's ratio <em>ν</em></span><span class="input-with-unit"><input id="poisson" type="number" min="0" max="0.5" step="any"><b>—</b></span></label>
+          <label class="field"><span>Density <em>ρ</em></span><span class="input-with-unit"><input id="density" type="number" min="0" step="any"><b>kg/m³</b></span></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Geometry &amp; operating point</legend>
+          <div id="dynamic-inputs" class="dynamic-grid"></div>
+        </fieldset>
+        <div id="input-error" class="input-error" role="alert" hidden>Enter valid values in every field.</div>
+      </aside>
+
+      <section class="results-panel">
+        <div class="panel-heading results-heading">
+          <div><p class="step">02</p><h2 id="result-heading">Response</h2></div>
+          <span id="status-badge" class="status-badge safe">Within limit</span>
+        </div>
+
+        <section class="visualizer-card">
+          <div class="visualizer-toolbar">
+            <div><strong id="visual-title">Motion preview</strong><small>Dimensions update with your inputs</small></div>
+            <button id="play-motion" class="secondary-button" type="button" aria-pressed="false">▶ Play motion</button>
+          </div>
+          <svg id="mechanism-svg" viewBox="0 0 720 330" role="img" aria-labelledby="svg-title svg-desc">
+            <title id="svg-title">Interactive mechanism schematic</title>
+            <desc id="svg-desc">A labeled engineering schematic that moves according to the preview slider.</desc>
+            <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5 0 9Z"></path></marker></defs>
+            <g id="schematic-layer"></g>
           </svg>
-          <figcaption id="schematic-caption">Force Fₓ should act at mid-length to load both leaves equally.</figcaption>
-        </figure>
-      </section>
-
-      <section class="calculator-shell" aria-label="Flexure calculator">
-        <form id="calculator-form" class="input-panel" novalidate>
-          <div class="panel-heading">
-            <div>
-              <p class="step">01</p>
-              <h2>Define the flexure</h2>
-            </div>
-            <button id="reset-button" class="text-button" type="button">Reset defaults</button>
-          </div>
-
-          <fieldset>
-            <legend>Material</legend>
-            <label class="field field-wide">
-              <span>Preset</span>
-              <select id="material-preset">
-                <option value="custom">Custom</option>
-                <option value="stainless" selected>Spring stainless steel</option>
-                <option value="titanium">Titanium Ti-6Al-4V</option>
-                <option value="aluminum">Aluminum 7075-T6</option>
-                <option value="peek">PEEK</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Young's modulus <em>E</em></span>
-              <span class="input-with-unit"><input id="youngs-modulus" type="number" min="0.001" step="any" value="200" required /><b>GPa</b></span>
-            </label>
-            <label class="field">
-              <span>Yield / allowable stress <em>σ</em></span>
-              <span class="input-with-unit"><input id="yield-strength" type="number" min="0.001" step="any" value="965" required /><b>MPa</b></span>
-            </label>
-          </fieldset>
-
-          <fieldset>
-            <legend>Geometry &amp; motion</legend>
-            <label class="field">
-              <span>Leaf length <em>L</em></span>
-              <span class="input-with-unit"><input id="length" type="number" min="0.001" step="any" value="60" required /><b>mm</b></span>
-            </label>
-            <label class="field">
-              <span>Leaf width <em>b</em></span>
-              <span class="input-with-unit"><input id="width" type="number" min="0.001" step="any" value="10" required /><b>mm</b></span>
-            </label>
-            <label class="field">
-              <span>Leaf thickness <em>t</em></span>
-              <span class="input-with-unit"><input id="thickness" type="number" min="0.001" step="any" value="1.2" required /><b>mm</b></span>
-            </label>
-            <label class="field">
-              <span>Requested travel <em>uₓ</em></span>
-              <span class="input-with-unit"><input id="travel" type="number" min="0" step="any" value="4" required /><b>mm</b></span>
-            </label>
-          </fieldset>
-
-          <div id="input-error" class="input-error" role="alert" hidden>Please enter positive values in every required field.</div>
-        </form>
-
-        <section class="results-panel" aria-live="polite">
-          <div class="panel-heading results-heading">
-            <div>
-              <p class="step">02</p>
-              <h2>Read the response</h2>
-            </div>
-            <span id="status-badge" class="status-badge safe">Within limit</span>
-          </div>
-
-          <div class="primary-result">
-            <div>
-              <span>Force at requested travel</span>
-              <strong id="force-value">—</strong>
-            </div>
-            <div class="travel-meter" aria-label="Requested travel relative to allowable travel">
-              <div id="travel-fill" class="travel-fill"></div>
-              <span id="travel-marker" class="travel-marker"></span>
-            </div>
-            <p id="force-note">Enter valid dimensions to calculate.</p>
-          </div>
-
-          <div class="metrics-grid">
-            <article class="metric">
-              <span>Drive stiffness</span><strong id="cx-value">—</strong><small>Cₓ · direction of motion</small>
-            </article>
-            <article class="metric">
-              <span>Out-of-plane stiffness</span><strong id="cy-value">—</strong><small>Cᵧ · width direction</small>
-            </article>
-            <article class="metric">
-              <span>Longitudinal stiffness</span><strong id="cz-value">—</strong><small>C<sub>z</sub> · at requested travel</small>
-            </article>
-            <article class="metric">
-              <span>Parasitic shortening</span><strong id="uz-value">—</strong><small>u<sub>z</sub> · geometric effect</small>
-            </article>
-            <article class="metric">
-              <span>Allowable travel</span><strong id="max-travel-value">—</strong><small>At entered stress limit</small>
-            </article>
-            <article class="metric">
-              <span>Allowable force</span><strong id="max-force-value">—</strong><small>Cₓ × allowable travel</small>
-            </article>
-          </div>
-
-          <div class="analysis-strip">
-            <div><span>Calculated stress</span><strong id="stress-value">—</strong></div>
-            <div><span>Stress utilization</span><strong id="utilization-value">—</strong></div>
-            <div><span>C<sub>z</sub> / Cₓ ratio</span><strong id="ratio-value">—</strong></div>
-          </div>
-
-          <div class="chart-card">
-            <div class="chart-heading">
-              <div><span>Force–travel response</span><small>Linear drive stiffness model</small></div>
-              <div class="legend"><i></i> allowable point <i></i> requested point</div>
-            </div>
-            <canvas id="force-chart" width="760" height="280" aria-label="Force versus travel chart"></canvas>
-          </div>
-
-          <aside id="warning-card" class="warning-card" hidden>
-            <strong>Requested travel exceeds the entered stress limit.</strong>
-            <span>Reduce travel, increase length, reduce thickness, or select a material with a higher allowable stress.</span>
-          </aside>
+          <label class="motion-control"><span>Preview position</span><input id="motion-slider" type="range" min="-100" max="100" value="0"><output id="motion-output">0%</output></label>
         </section>
-      </section>
 
-      <section id="method" class="method-section">
-        <div class="method-copy">
-          <p class="eyebrow">Model notes</p>
-          <h2>Useful early-stage sizing, with clear boundaries.</h2>
-          <p>
-            This calculator models two identical, prismatic leaf springs in parallel with an ideal rigid moving body.
-            It is intended for concept design, not certification. Manufacturing tolerances, stress concentrations,
-            buckling, fatigue, dynamic effects, joint compliance, and overconstraint require separate verification.
-          </p>
-          <a href="https://www.jpe-innovations.com/precision-point/2-leaf-springs-parallel/" target="_blank" rel="noreferrer">Read the JPE reference ↗</a>
-        </div>
-        <div class="formula-list">
-          <div><span>Drive stiffness</span><code>Cₓ = 2Ebt³ / L³</code></div>
-          <div><span>Out-of-plane stiffness</span><code>Cᵧ = Eb³t / (2L³)</code></div>
-          <div><span>Longitudinal stiffness</span><code>C_z = 350Ebt³ / ((175t² + 3uₓ²)L)</code></div>
-          <div><span>Parasitic shortening</span><code>u_z = (3/5)uₓ² / L</code></div>
-          <div><span>Travel at stress limit</span><code>uₓ,max = L²σ / (3Et)</code></div>
-        </div>
-      </section>
-    </main>
+        <section class="primary-result">
+          <span id="primary-label">Force at requested travel</span>
+          <strong id="primary-value" aria-live="polite">—</strong>
+          <p id="primary-note">Enter valid dimensions to calculate.</p>
+          <div class="limit-meter"><span id="limit-fill"></span></div>
+        </section>
 
-    <footer>
-      <span>Parallel Flexure Calculator</span>
-      <span>Equations adapted from JPE Precision Point · Verify critical designs independently.</span>
-    </footer>
-  </body>
+        <div id="metrics-grid" class="metrics-grid"></div>
+        <aside id="warning-card" class="warning-card" hidden></aside>
+      </section>
+    </section>
+
+    <section id="method" class="method-section">
+      <div>
+        <p class="eyebrow">Model boundaries</p>
+        <h2>Concept sizing, made understandable.</h2>
+        <p id="method-copy"></p>
+        <a id="reference-link" target="_blank" rel="noreferrer">Read the JPE reference ↗</a>
+      </div>
+      <div id="formula-list" class="formula-list"></div>
+    </section>
+  </main>
+
+  <dialog id="material-dialog">
+    <form id="material-form" method="dialog">
+      <div class="panel-heading"><div><p class="step">Material library</p><h2>Add a custom material</h2></div><button class="dialog-close" value="cancel" aria-label="Close">×</button></div>
+      <div class="dialog-grid">
+        <label class="field field-wide"><span>Material name</span><input id="material-name" class="plain-input" required maxlength="60" placeholder="e.g. Invar 36"></label>
+        <label class="field"><span>Young's modulus</span><span class="input-with-unit"><input id="material-E" type="number" min="0.001" step="any" required><b>GPa</b></span></label>
+        <label class="field"><span>Allowable stress</span><span class="input-with-unit"><input id="material-yield" type="number" min="0.001" step="any" required><b>MPa</b></span></label>
+        <label class="field"><span>Poisson's ratio</span><span class="input-with-unit"><input id="material-poisson" type="number" min="0" max="0.5" step="any" value="0.3" required><b>—</b></span></label>
+        <label class="field"><span>Density</span><span class="input-with-unit"><input id="material-density" type="number" min="0" step="any" value="0" required><b>kg/m³</b></span></label>
+        <label class="field field-wide"><span>Specification / source</span><textarea id="material-spec" rows="3" placeholder="Standard, temper, datasheet URL, heat treatment, design note…"></textarea></label>
+      </div>
+      <p class="storage-note">Saved only in this browser on this device. Values remain editable after selection.</p>
+      <div class="dialog-actions"><button value="cancel" class="secondary-button">Cancel</button><button id="save-material" value="default" class="primary-button">Save material</button></div>
+    </form>
+  </dialog>
+
+  <footer><span>Flexure Design Studio</span><span>JPE-based analytical models · Verify critical designs independently.</span></footer>
+</body>
 </html>
